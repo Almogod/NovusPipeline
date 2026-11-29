@@ -67,7 +67,7 @@ No AI assistant or API key needed. Run it, paste your project folder, and it fix
 
 ```text
 $ uvx novuspipeline
-NovusPipeline 0.1.0  modernize legacy code, test-gated
+NovusPipeline 0.2.0  modernize legacy code, test-gated
 
 Project folder (paste a path, Enter for the current folder): C:\code\billing
 

@@ -1,0 +1,2 @@
+# SBOM generation for the publish workflow. Pinned; Dependabot proposes updates.
+cyclonedx-bom==9.0.0
