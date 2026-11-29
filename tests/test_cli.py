@@ -5,7 +5,7 @@ import unittest
 from contextlib import redirect_stderr, redirect_stdout
 from unittest import mock
 
-from novuspipeline import cli, server
+from novuspipeline import app, cli
 from test_server import LEGACY_MODULE, WorkspaceTestCase  # also applies the test environment settings
 
 
@@ -71,14 +71,14 @@ class TestCommands(WorkspaceTestCase):
         self.assertIn("does not exist", out)
 
     def test_workspace_option_is_applied(self):
-        with mock.patch.object(server, "WORKSPACE_ROOT", self.root):
+        with mock.patch.object(app, "WORKSPACE_ROOT", self.root):
             other = os.path.join(self.root, "sub")
             os.makedirs(other)
             with open(os.path.join(other, "m.py"), "w", encoding="utf-8") as f:
                 f.write(LEGACY_MODULE)
             code, out, _ = run_cli("audit", "m.py", "--workspace", other)
             self.assertEqual(code, 0, out)
-            self.assertEqual(server.WORKSPACE_ROOT, os.path.abspath(other))
+            self.assertEqual(app.WORKSPACE_ROOT, os.path.abspath(other))
 
     def test_workspace_must_be_a_directory(self):
         code, _, err = run_cli("overview", "--workspace", os.path.join(self.root, "nope"))

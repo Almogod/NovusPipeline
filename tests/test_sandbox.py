@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest import mock
 
-from novuspipeline import sandbox, server
+from novuspipeline import app, sandbox
 from novuspipeline.server import run_autonomous_modernization_pipeline, run_local_tests
 from test_server import LEGACY_MODULE, WorkspaceTestCase  # also applies the test environment settings
 
@@ -59,7 +59,7 @@ class TestSandboxedTestRuns(WorkspaceTestCase):
         self.assertNotIn("Exit Code: 0", out)
 
     def test_timeout_kills_the_run(self):
-        with mock.patch.object(server, "TEST_TIMEOUT_SECONDS", 3):
+        with mock.patch.object(app, "TEST_TIMEOUT_SECONDS", 3):
             start = time.time()
             out = self.run_test_file("    def test_hang(self):\n        import time\n        time.sleep(60)\n")
         self.assertIn("timed out", out)

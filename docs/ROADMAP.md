@@ -39,7 +39,8 @@ order. Tick items off as they land and link the pull request.
       118 errors it reported, including two real bugs
 - [x] `pre-commit` configuration (ruff, mypy, `uv lock --check`, file checks)
 - [ ] Tighten mypy towards `strict` module by module (`disallow_untyped_defs` first)
-- [ ] Split `server.py` (about 2,100 lines) into modules by tool area
+- [x] Split `server.py` (2,100 lines) into `app.py` (shared MCP app, governance, settings) and
+      `tools/` by area (11 modules, the largest about 410 lines); `server.py` is now the entry point
 
 ## 4. Operating as a shared service
 

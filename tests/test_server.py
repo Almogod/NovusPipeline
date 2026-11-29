@@ -15,7 +15,7 @@ os.environ.setdefault("NOVUS_DATA_DIR", tempfile.mkdtemp(prefix="novus-test-data
 
 import git
 
-from novuspipeline import codebase_context, gnn_model, ingest_rag, local_llm, server
+from novuspipeline import app, codebase_context, gnn_model, ingest_rag, local_llm, server
 from novuspipeline.code_graph import NODE_TYPES, build_graph_from_code, identifier_bucket
 from novuspipeline.modernizer import CodeModernizer, LegacySmellDetector, mask_strings_and_comments
 from novuspipeline.reporter import ModernizationReporter
@@ -43,6 +43,8 @@ from novuspipeline.server import (
     run_local_tests,
     search_rag_by_id,
 )
+from novuspipeline.tools import modernize as tools_modernize
+from novuspipeline.tools import testing as tools_testing
 
 
 def gnn_ready() -> bool:
@@ -56,14 +58,14 @@ def smell_ids(code: str, path: str = "x.py") -> list:
 
 class WorkspaceTestCase(unittest.TestCase):
     """
-    Runs against a throwaway git repository with `server.WORKSPACE_ROOT` patched
+    Runs against a throwaway git repository with `app.WORKSPACE_ROOT` patched
     to it, so tests never create branches, commits or files in this repository.
     """
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.root = os.path.realpath(self._tmp.name)
-        patcher = mock.patch.object(server, "WORKSPACE_ROOT", self.root)
+        patcher = mock.patch.object(app, "WORKSPACE_ROOT", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.addCleanup(self._tmp.cleanup)
@@ -110,15 +112,15 @@ class TestFilesAndPaths(unittest.TestCase):
 
     def test_is_path_in_workspace_rejects_sibling_directory_prefix(self):
         # "...\NovusPipelineEVIL" shares the workspace root as a string prefix only.
-        self.assertFalse(is_path_in_workspace(server.WORKSPACE_ROOT + "EVIL" + os.sep + "secret.txt"))
+        self.assertFalse(is_path_in_workspace(app.WORKSPACE_ROOT + "EVIL" + os.sep + "secret.txt"))
 
     def test_is_path_in_workspace_accepts_real_subpath_and_root(self):
-        self.assertTrue(is_path_in_workspace(os.path.join(server.WORKSPACE_ROOT, "server.py")))
-        self.assertTrue(is_path_in_workspace(server.WORKSPACE_ROOT))
+        self.assertTrue(is_path_in_workspace(os.path.join(app.WORKSPACE_ROOT, "server.py")))
+        self.assertTrue(is_path_in_workspace(app.WORKSPACE_ROOT))
 
     @unittest.skipUnless(os.name == "nt", "Windows paths are case-insensitive")
     def test_is_path_in_workspace_case_insensitive_on_windows(self):
-        self.assertTrue(is_path_in_workspace(os.path.join(server.WORKSPACE_ROOT.upper(), "server.py")))
+        self.assertTrue(is_path_in_workspace(os.path.join(app.WORKSPACE_ROOT.upper(), "server.py")))
 
 
 class TestRag(unittest.TestCase):
@@ -556,7 +558,7 @@ class TestAutonomousPipeline(WorkspaceTestCase):
         # `unittest discover` over a project without tests exits 0 on Python <= 3.11: not a pass.
         head = self.repo.head.commit.hexsha
         zero = (0, "=== OUTPUT ===\nRan 0 tests in 0.000s\n\nNO TESTS RAN\n\nExit Code: 0")
-        with mock.patch.object(server, "_execute_test_command", return_value=zero):
+        with mock.patch.object(tools_testing, "_execute_test_command", return_value=zero):
             res = run_autonomous_modernization_pipeline("calc.py", branch_name="untested")
         self.assertIn("Verification: NONE", res)
         self.assertIn("executed 0 tests", res)
@@ -567,7 +569,7 @@ class TestAutonomousPipeline(WorkspaceTestCase):
 
     def test_allow_untested_commits_after_the_floor_check_and_says_so(self):
         zero = (0, "Ran 0 tests in 0.000s\n\nNO TESTS RAN\n\nExit Code: 0")
-        with mock.patch.object(server, "_execute_test_command", return_value=zero):
+        with mock.patch.object(tools_testing, "_execute_test_command", return_value=zero):
             res = run_autonomous_modernization_pipeline("calc.py", branch_name="untested", allow_untested=True)
         self.assertIn("Completed Successfully", res, res)
         self.assertIn("Verification: NONE (0 tests executed; `allow_untested=true`)", res)
@@ -579,8 +581,8 @@ class TestAutonomousPipeline(WorkspaceTestCase):
         self.commit_all("importable module")
         broken = "import does_not_exist_anywhere\n"
         zero = (0, "Ran 0 tests in 0.000s\n\nNO TESTS RAN")
-        with mock.patch.object(server, "_execute_test_command", return_value=zero), \
-                mock.patch.object(server, "_modernized_source", return_value=(broken, ["x"], None)):
+        with mock.patch.object(tools_testing, "_execute_test_command", return_value=zero), \
+                mock.patch.object(tools_modernize, "_modernized_source", return_value=(broken, ["x"], None)):
             res = run_autonomous_modernization_pipeline("good.py", branch_name="broken", allow_untested=True)
         self.assertIn("floor check failed", res)
         self.assertIn("import check failed after the change", res)
@@ -588,8 +590,8 @@ class TestAutonomousPipeline(WorkspaceTestCase):
 
     def test_floor_check_rejects_a_syntax_error(self):
         zero = (0, "Ran 0 tests in 0.000s")
-        with mock.patch.object(server, "_execute_test_command", return_value=zero), \
-                mock.patch.object(server, "_modernized_source", return_value=("def f(:\n", ["x"], None)):
+        with mock.patch.object(tools_testing, "_execute_test_command", return_value=zero), \
+                mock.patch.object(tools_modernize, "_modernized_source", return_value=("def f(:\n", ["x"], None)):
             res = run_autonomous_modernization_pipeline("calc.py", branch_name="syntax", allow_untested=True)
         self.assertIn("compile check failed", res)
         self.assertNotIn("syntax", [b.name for b in self.repo.branches])

@@ -151,7 +151,7 @@ def workspace_files(root: str, include_tests: bool = False) -> list[str]:
 def find_candidates(srv, files: list[str] | None = None,
                     progress: Callable[[int, int, str], None] | None = None) -> list[Candidate]:
     """Files whose automatic rewrite changes something. Computed in memory; nothing is written."""
-    root = srv.WORKSPACE_ROOT
+    root = srv.app.WORKSPACE_ROOT  # the run-time settings live in novuspipeline.app
     files = workspace_files(root) if files is None else files
     candidates = []
     for i, rel in enumerate(files, 1):

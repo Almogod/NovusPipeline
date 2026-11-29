@@ -49,7 +49,8 @@ pip install -r .github/ci/requirements-uv.txt
 uv lock
 ``` Tests must not touch this repository, the
 user's data directory or the network; use `WorkspaceTestCase` in
-`tests/test_server.py` for anything that needs a workspace.
+`tests/test_server.py` for anything that needs a workspace. New tools go in the matching
+`novuspipeline/tools/` module (see docs/architecture.md, "Server modules").
 
 ## Design rules
 

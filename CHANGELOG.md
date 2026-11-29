@@ -31,6 +31,10 @@ All notable changes to this project are documented here. The format follows
   Configure authentication, or pass `--allow-unauthenticated` when a gateway in front authenticates.
 
 ### Changed
+- `server.py` is split into `app.py` (the shared MCP application, governance and settings) and
+  `novuspipeline.tools` (tools by area); the MCP tools, their schemas and behavior are unchanged, and
+  `novuspipeline.server` still exports every tool. Scripts that set `server.WORKSPACE_ROOT` or
+  `server.TEST_TIMEOUT_SECONDS` must set them on `novuspipeline.app` instead.
 - **The guideline store is a local SQLite file** (`guidelines.sqlite3` in the data directory) instead of
   ChromaDB, with the same offline TF-IDF embeddings, rankings and RAG tools. A core install drops from
   121 packages (434 MB) to 67 (82 MB). On first use after upgrading, guidelines in the 0.1.x ChromaDB
