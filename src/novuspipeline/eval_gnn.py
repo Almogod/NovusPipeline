@@ -17,7 +17,8 @@ Ground truth is the rule engine the GNN distills (`LegacySmellDetector`), so
 these numbers measure agreement with it on unseen code.
 
 Usage:
-    python -m novuspipeline.eval_gnn      # writes <model dir>/eval_report.json
+    python -m novuspipeline.eval_gnn          # writes <model dir>/eval_report.json
+    python -m novuspipeline.eval_gnn --gate   # CI: deterministic suites against models/quality_gate.json
 """
 
 import ast
@@ -328,9 +329,47 @@ def eval_scale() -> dict:
     return {"latency": latency, "robustness": robustness}
 
 
+GATE_PATH = os.path.join(os.path.dirname(gnn_model.CHECKPOINT_PATH), "quality_gate.json")
+
+
+def gate() -> int:
+    """
+    The deterministic suites (seeded corpus, fixed contrast pairs, rewrites, needle) against
+    the minimums in models/quality_gate.json. A change to the graph builder, the rule engine
+    (the teacher) or the checkpoint that degrades agreement fails CI. Returns the exit code.
+    """
+    with open(GATE_PATH, encoding="utf-8") as f:
+        limits = json.load(f)
+    checks: list[tuple[str, float, float]] = []  # (name, measured, minimum)
+    in_dist = eval_in_distribution()
+    checks.append(("in-distribution macro-F1", in_dist["macro_f1"] or 0.0, limits["in_distribution_macro_f1"]))
+    for label, accuracy in eval_contrast()["contrast_accuracy"].items():
+        checks.append((f"contrast accuracy {label}", accuracy, limits["contrast_accuracy"]))
+    invariance = eval_invariance()
+    for name, minimum in limits["invariance"].items():
+        checks.append((f"invariance: {name}", invariance[name], minimum))
+    for label, runs in eval_needle().items():
+        checks.append((f"needle {label} (lowest p over {len(runs)} sizes)", min(r["p"] for r in runs),
+                       limits["needle_min_probability"]))
+    failed = [c for c in checks if c[1] < c[2]]
+    table = ["| check | measured | minimum | |", "|---|---|---|---|"]
+    table += [f"| {n} | {m:.4f} | {lim} | {'FAIL' if m < lim else 'ok'} |" for n, m, lim in checks]
+    text = "### GNN quality gate\n\n" + "\n".join(table) + "\n"
+    print(text)
+    summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary:
+        with open(summary, "a", encoding="utf-8") as f:
+            f.write(text)
+    for name, measured, minimum in failed:
+        print(f"GNN QUALITY REGRESSION: {name} = {measured:.4f} < {minimum}", file=sys.stderr)
+    return 1 if failed else 0
+
+
 def main() -> None:
     if not gnn_model.get_gnn_status()["checkpoint_exists"]:
         sys.exit("No trained checkpoint. Run `python train_gnn.py` first.")
+    if "--gate" in sys.argv[1:]:
+        sys.exit(gate())
 
     report = {
         "checkpoint_metadata": gnn_model.get_gnn_status()["metadata"],

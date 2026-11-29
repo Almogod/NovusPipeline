@@ -292,6 +292,7 @@ NovusPipeline can be rolled out to many developers or run as a shared service. T
 - **Organization policy**: a system-wide `policy.toml` that projects and users cannot loosen. Use it to disable tools, forbid untested commits or the LLM, require the Docker sandbox, enforce rule packs projects cannot override, restrict which branches get commits, and force an audit log. An invalid policy fails closed.
 - **Authentication and roles** over HTTP: hashed API tokens (`novuspipeline token create`) or OIDC/SSO, with `viewer`, `developer` and `admin` roles mapped onto the tools' annotations. The server refuses to serve a non-loopback address without authentication.
 - **Audit log**: one JSON line per tool call from any surface, with the caller, arguments (long values hashed), outcome and duration, hash-chained (`novuspipeline audit-log verify`).
+- **AI governance**: what the GNN and the optional local LLM see and do, their licences, how to use another model, and a policy allowlist of approved models ([docs/ai.md](docs/ai.md)); the bundled GNN has a [model card](src/novuspipeline/models/MODEL_CARD.md).
 - **Operations**: a container image (non-root, `/healthz`, JSON logs), no network egress in the core install, air-gapped installs, and releases with an SBOM and signed provenance.
 
 `novuspipeline policy` shows the effective policy, authentication and audit settings.

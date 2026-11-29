@@ -33,6 +33,12 @@ permissions. Its protections, and their limits:
   read files by absolute path, can write to them on Linux and macOS, and have
   network access on Windows and macOS. Only modernize code you would run in
   your own terminal, or use Docker.
+- **Rule-pack patterns** (including the workspace's own `.novus/standards/` packs) are
+  refused when they could backtrack catastrophically (nested quantifiers such as
+  `(a+)+`, repeated overlapping alternatives such as `(a|ab)+`): Python's `re` cannot
+  be interrupted and holds the interpreter lock, so one such pattern and one matching
+  line of code would freeze the whole server. Lines over 4,000 characters are not
+  matched against patterns.
 - **Git** commands run in the workspace with your git configuration. Do not
   point the server at a directory whose `.git` folder came from someone else
   (for example an unpacked archive): git itself runs programs named in
@@ -56,10 +62,14 @@ permissions. Its protections, and their limits:
   appended as a hash-chained JSON line; `novuspipeline audit-log verify` detects
   edited, removed or inserted records. Ship the log off the host to protect it
   against wholesale deletion.
-- **Models**: the GNN checkpoint ships in the package. The optional LLM is
-  downloaded from Hugging Face on first use unless `NOVUS_LLM_OFFLINE=1` (or the
-  policy's `llm_offline`); no code is sent to any service. The guideline store is a
-  local SQLite file with offline embeddings.
+- **Models**: the GNN checkpoint ships in the package (state dict loaded with
+  `weights_only=True`; see its model card, `src/novuspipeline/models/MODEL_CARD.md`).
+  The optional LLM is downloaded from Hugging Face on first use unless
+  `NOVUS_LLM_OFFLINE=1` (or the policy's `llm_offline`), without `trust_remote_code`
+  and with telemetry disabled; pin it with `NOVUS_LLM_REVISION` and restrict it with
+  the policy's `llm_models`. No code is sent to any service; [docs/ai.md](docs/ai.md)
+  lists what the model sees and the gates its output must pass. The guideline store is
+  a local SQLite file with offline embeddings.
 
 ## Dependency advisories
 

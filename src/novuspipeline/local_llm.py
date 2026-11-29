@@ -41,6 +41,22 @@ def adapter_path() -> str:
     return os.environ.get("NOVUS_LLM_PATH", "")
 
 
+def configured_model() -> tuple[str, str]:
+    """(base model id, revision) the worker will load: an adapter's base model, or
+    NOVUS_LLM_BASE_MODEL; NOVUS_LLM_REVISION pins the download to an exact revision."""
+    revision = os.environ.get("NOVUS_LLM_REVISION", "").strip()
+    adapter = adapter_path()
+    if adapter and os.environ.get("NOVUS_LLM_ADAPTER", "1") != "0":
+        try:
+            with open(os.path.join(adapter, "adapter_config.json"), encoding="utf-8") as f:
+                base = json.load(f).get("base_model_name_or_path")
+            if isinstance(base, str) and base:
+                return base, revision
+        except (OSError, ValueError):
+            pass  # the worker reports the unreadable adapter
+    return os.environ.get("NOVUS_LLM_BASE_MODEL", DEFAULT_BASE_MODEL), revision
+
+
 def model_name() -> str:
     path = adapter_path()
     return os.path.basename(path.rstrip("\\/")) if path else os.environ.get("NOVUS_LLM_BASE_MODEL", DEFAULT_BASE_MODEL)
@@ -96,9 +112,16 @@ class LLMWorker:
         python = llm_python()
         if python is None:
             raise RuntimeError('No LLM interpreter: pip install "novuspipeline[llm]" or set NOVUS_LLM_PYTHON.')
-        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8")
+        # No usage telemetry to Hugging Face; model downloads (unless offline) are the only traffic.
+        env = dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", HF_HUB_DISABLE_TELEMETRY="1")
         from . import policy
-        if policy.current().llm_offline:  # organization policy: never download models
+        active = policy.current()
+        denial = active.model_denial(*configured_model())
+        if denial:
+            raise RuntimeError(denial)
+        if "llm_models" in active._set:  # the worker checks the model it actually loads as well
+            env["NOVUS_LLM_ALLOWED_MODELS"] = json.dumps(list(active.llm_models))
+        if active.llm_offline:  # organization policy: never download models
             env.update(NOVUS_LLM_OFFLINE="1", HF_HUB_OFFLINE="1", TRANSFORMERS_OFFLINE="1")
         os.makedirs(os.path.dirname(worker_log()), exist_ok=True)
         with open(worker_log(), "a", encoding="utf-8") as log:
@@ -160,7 +183,8 @@ def get_model_info(probe: bool = False) -> dict[str, Any]:
         "adapter_path": adapter or None,
         "adapter_found": bool(adapter) and os.path.exists(os.path.join(adapter, "adapter_config.json")),
         "model_name": model_name(),
-        "base_model": os.environ.get("NOVUS_LLM_BASE_MODEL", DEFAULT_BASE_MODEL),
+        "base_model": configured_model()[0],
+        "revision": configured_model()[1] or None,
         "worker_python": llm_python(),
         "worker_running": _WORKER.running,
         "worker_log": worker_log(),
@@ -301,6 +325,9 @@ def propose_modernization(legacy_code: str, rag_guidelines: str, codebase_contex
     from . import policy
     if not policy.current().allow_llm:
         return rule_based("LLM disabled by organization policy")
+    denial = policy.current().model_denial(*configured_model())
+    if denial:
+        return rule_based(denial)
     try:
         resp = _WORKER.request("generate", GENERATE_TIMEOUT_SECONDS + LOAD_TIMEOUT_SECONDS,
                                messages=generate_modernization_messages(legacy_code, rag_guidelines, codebase_context),

@@ -51,12 +51,23 @@ All notable changes to this project are documented here. The format follows
   `Verification:` line saying how many tests ran, or that none did.
 
 ### Added
+- **AI governance**: a model card for the bundled GNN (`models/MODEL_CARD.md`: training data, metrics per
+  label including which labels lack real-code evidence, limitations, intended use), kept in sync with the
+  checkpoint by a test; `docs/ai.md` on what the GNN and the local LLM see, licences, and how to use another
+  model; the policy setting `llm_models` (an allowlist of base models, optionally pinned to a revision, checked
+  before the worker starts and by the worker); `NOVUS_LLM_REVISION` to pin the model download; Hugging Face
+  telemetry disabled; `get_gnn_model_status` reports the checkpoint's SHA-256. New GNN checkpoints record
+  their provenance (interpreter, libraries, and every training package with version and licence).
 - **Shared-server operations**: Prometheus metrics at `/metrics` (tool calls, latency, denials, sandbox
   runs and timeouts, token reloads), served only when `NOVUS_METRICS_TOKEN` is set and only with that
   bearer token; `/readyz` (policy, workspace, audit log, tokens file, guideline store) and `/livez`
   probes next to `/healthz`; and reference deployments in `deploy/` (Docker Compose with nginx, and
   Kubernetes manifests) with TLS, rate and request-size limits, hardened containers and no egress.
 - Python 3.14 support (tested in CI on Linux, Windows and macOS).
+- Test depth: end-to-end tests that drive a separate server process through a whole workflow with a real
+  MCP client over stdio and over authenticated HTTP; property-based tests (Hypothesis) for test-command
+  validation, source parsing and rewriting, and configuration files; an index performance benchmark with
+  budgets (`benchmarks/`); and a GNN quality gate (`python -m novuspipeline.eval_gnn --gate`), all in CI.
 - Quality gates in CI: mypy (for Linux, Windows and macOS code paths), a minimum test coverage, and a
   pre-commit configuration that runs the same checks locally.
 - Supply chain: `uv.lock` pins every dependency with hashes; the container image installs exactly
@@ -80,6 +91,19 @@ All notable changes to this project are documented here. The format follows
 - `.novus_index/` contains its own `.gitignore`, so it no longer shows up in `git status`.
 
 ### Fixed
+- **Security (denial of service):** a rule pack could freeze the server. A `pattern` that backtracks
+  catastrophically (for example `^(a+)+$`) plus one matching line of code made indexing run for hours
+  while holding the interpreter lock, which stopped every other request too, `/healthz` included.
+  Project packs come from the repository, so anyone who can commit to it could do this. Such patterns
+  are now refused with an explanation, and very long lines are not matched against patterns.
+- Indexing on Python 3.12+ failed for a repository containing a file with certain text (for example a
+  carriage return followed by U+0080): the tokenizer raised `UnicodeDecodeError`, which the
+  string/comment masker did not handle. It now falls back to the unmasked source, as documented.
+- Codebase-level analysis (cycles, dead code, clones, untested hotspots) took time quadratic in the
+  number of files: 12 s for 4,000 files, now 0.5 s, with identical results.
+- Refreshing the index after a change took seconds on large repositories with the GNN (the whole index
+  was written with the slow pure-Python JSON encoder): 4.7 s to 1.6 s for 2,000 files; the file is
+  byte-identical.
 - A bare git repository is refused with a clear message; the pipeline used to report it as
   "no commits yet" and offer to initialize git in it.
 - `add_modernization_rule` no longer reports an error for a rule it saved but that another active

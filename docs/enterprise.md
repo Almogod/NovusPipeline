@@ -109,6 +109,9 @@ allow_untested = false
 # No local LLM proposals, or no model downloads
 allow_llm = true
 llm_offline = true
+# The only base models the local LLM may load, optionally at an exact revision ([] allows none);
+# see docs/ai.md
+llm_models = ["unsloth/Qwen3.5-2B@<commit hash>"]
 # Tests only run in a container with no network; fail instead of falling back
 require_docker_sandbox = true
 # Rule packs that are always active and that projects cannot override or weaken:
@@ -124,7 +127,8 @@ require_auth = true
 
 When both files exist, the most restrictive value wins: `allow_*` settings combine with
 AND, `require_*` and `llm_offline` with OR, `disabled_tools` and `required_packs` are
-combined, and the system file's `branch_prefix` and `audit_log` stand.
+combined, `llm_models` keeps only the models every file allows, and the system file's
+`branch_prefix` and `audit_log` stand.
 
 **Fail closed.** A policy file that cannot be parsed, has an unknown key (a typo such as
 `allow_untestd`) or a value of the wrong type makes every tool refuse to run, the server

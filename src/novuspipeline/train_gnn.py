@@ -356,6 +356,60 @@ def package_corpus(split: str, chunks_per_package: int, seed: int, augment: bool
     return samples
 
 
+def _license_of(dist) -> str:
+    meta = dist.metadata
+    expression = meta.get("License-Expression")
+    if expression:
+        return expression
+    classifiers = [c.split("::")[-1].strip() for c in meta.get_all("Classifier") or [] if c.startswith("License ::")]
+    if classifiers:
+        return "; ".join(classifiers)
+    text = (meta.get("License") or "").strip()
+    return text.splitlines()[0][:80] if text else "unknown"
+
+
+def training_provenance(package_root: str | None = None) -> dict[str, Any]:
+    """
+    What a checkpoint was trained on and with, for its model card: interpreter, libraries,
+    the standard library version, and every third-party package in each split with its
+    distribution, version and declared licence. Stored in metadata.json by run_training.
+    """
+    import contextlib
+    import importlib.metadata as md
+    import platform
+    import subprocess
+
+    root = package_root or site_packages_root()
+    top_level = md.packages_distributions()
+    packages: dict[str, list[dict[str, str]]] = {}
+    for package in list_packages(root):
+        entry = {"package": package, "distribution": "", "version": "", "license": "unknown"}
+        for name in top_level.get(package, []):
+            try:
+                dist = md.distribution(name)
+            except md.PackageNotFoundError:
+                continue
+            entry.update(distribution=dist.metadata["Name"], version=dist.version, license=_license_of(dist))
+            break
+        packages.setdefault(package_split(package), []).append(entry)
+
+    def version(name: str) -> str:
+        try:
+            return md.version(name)
+        except md.PackageNotFoundError:
+            return "not installed"
+
+    commit = ""
+    with contextlib.suppress(OSError, subprocess.SubprocessError):
+        commit = subprocess.run(["git", "rev-parse", "HEAD"], cwd=os.path.dirname(os.path.abspath(__file__)),
+                                capture_output=True, text=True, timeout=10).stdout.strip()
+    from . import __version__
+    return {"python": platform.python_version(), "implementation": platform.python_implementation(),
+            "platform": platform.platform(), "stdlib": stdlib_root(), "torch": version("torch"),
+            "torch_geometric": version("torch-geometric"), "novuspipeline": __version__, "git_commit": commit,
+            "site_packages": root, "packages": packages}
+
+
 # ---------------------------------------------------------------------------
 # Training / evaluation
 # ---------------------------------------------------------------------------
@@ -573,6 +627,7 @@ def run_training(config: GNNConfig, seed: int, num_samples: int = 2000, real_sam
             metrics[name] = evaluate_split(probs, targets, thresholds)
 
     if save:
+        metrics["provenance"] = training_provenance()
         save_checkpoint([m.cpu() for m in members], config, thresholds, metrics)
         log(f"[NovusPipeline GNN] saved {ensemble}-member checkpoint; thresholds {thresholds}")
     for name in EVAL_SPLITS:

@@ -39,7 +39,7 @@ import re
 import threading
 from typing import Any
 
-from . import ruff_backend
+from . import regex_safety, ruff_backend
 from .code_facts import dotted
 from .modernizer import mask_strings_and_comments
 
@@ -126,6 +126,12 @@ def validate_rule(raw: dict[str, Any]) -> tuple[dict[str, Any] | None, list[str]
             re.compile(rule["pattern"])
         except re.error as e:
             problems.append(f"invalid `pattern`: {e}")
+        else:
+            # Patterns come from rule packs, including the workspace's own (untrusted content);
+            # one that backtracks catastrophically would freeze the whole server.
+            risk = regex_safety.redos_risk(rule["pattern"])
+            if risk:
+                problems.append(f"unsafe `pattern`: {risk}")
     if rule["require_keyword"] and not rule["calls"]:
         problems.append("`require_keyword` needs `calls`")
     if rule["add_keyword"] and not rule["require_keyword"]:
@@ -270,7 +276,8 @@ class Standards:
                     hits.append((node.lineno, node))
         if rule["pattern"]:
             rx = re.compile(rule["pattern"])
-            hits += [(i, None) for i, line in enumerate(masked_lines, 1) if rx.search(line)]
+            hits += [(i, None) for i, line in enumerate(masked_lines, 1)
+                     if len(line) <= regex_safety.MAX_PATTERN_LINE and rx.search(line)]
         unique = {(line, id(node)): (line, node) for line, node in hits}
         return sorted(unique.values(), key=lambda hit: hit[0])
 
@@ -442,7 +449,8 @@ def _fix_rule(rule: dict[str, Any], code: str, hits: list[tuple[int, Any]],
             rx = re.compile(rule["pattern"])
             original = lines[line - 1]
             body = original.rstrip("\r\n")
-            if rx.search(masked[line - 1]) and masked[line - 1] == body:  # no strings/comments on the line
+            if len(body) <= regex_safety.MAX_PATTERN_LINE and rx.search(masked[line - 1]) \
+                    and masked[line - 1] == body:  # no strings/comments on the line
                 edits.append((starts[line - 1], starts[line - 1] + len(body), rx.sub(rule["replacement"], body)))
     for start, end, text in sorted(set(edits), reverse=True):
         code = code[:start] + text + code[end:]

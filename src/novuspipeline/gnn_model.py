@@ -178,6 +178,26 @@ def get_thresholds() -> dict[str, float]:
     return {label: float(saved.get(label, 0.5)) for label in SMELL_LABELS}
 
 
+MODEL_CARD_PATH = os.path.join(_MODEL_DIR, "MODEL_CARD.md")
+_SHA_CACHE: dict[str, tuple[float, str]] = {}
+
+
+def checkpoint_sha256() -> str | None:
+    """SHA-256 of the checkpoint (member 0), cached until the file changes: identifies the model."""
+    try:
+        mtime = os.path.getmtime(CHECKPOINT_PATH)
+    except OSError:
+        return None
+    cached = _SHA_CACHE.get(CHECKPOINT_PATH)
+    if cached and cached[0] == mtime:
+        return cached[1]
+    import hashlib
+    with open(CHECKPOINT_PATH, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    _SHA_CACHE[CHECKPOINT_PATH] = (mtime, digest)
+    return digest
+
+
 def get_gnn_status() -> dict[str, Any]:
     """Returns checkpoint/metadata status without requiring torch to be importable."""
     try:
@@ -189,6 +209,8 @@ def get_gnn_status() -> dict[str, Any]:
     return {
         "checkpoint_path": CHECKPOINT_PATH,
         "checkpoint_exists": os.path.exists(CHECKPOINT_PATH),
+        "checkpoint_sha256": checkpoint_sha256(),
+        "model_card": MODEL_CARD_PATH if os.path.exists(MODEL_CARD_PATH) else None,
         "labels": SMELL_LABELS,
         "metadata": _read_metadata(),
         "torch_available": torch_available,

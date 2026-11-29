@@ -29,6 +29,21 @@ ADAPTER_PATH = os.environ.get("NOVUS_LLM_PATH", "")
 BASE_MODEL = os.environ.get("NOVUS_LLM_BASE_MODEL", "unsloth/Qwen3.5-2B")
 USE_ADAPTER = bool(ADAPTER_PATH) and os.environ.get("NOVUS_LLM_ADAPTER", "1") != "0"
 OFFLINE = os.environ.get("NOVUS_LLM_OFFLINE") == "1"
+# An exact model revision (commit) to download, so the weights cannot change upstream.
+REVISION = os.environ.get("NOVUS_LLM_REVISION", "").strip() or None
+# Set by the server from the organization policy's `llm_models`: the only base models allowed.
+_ALLOWED = os.environ.get("NOVUS_LLM_ALLOWED_MODELS")
+ALLOWED_MODELS: list[str] | None = json.loads(_ALLOWED) if _ALLOWED else None
+
+
+def model_allowed(name: str, revision: str | None) -> bool:
+    if ALLOWED_MODELS is None:
+        return True
+    for entry in ALLOWED_MODELS:
+        allowed, _, pinned = entry.partition("@")
+        if allowed == name and (not pinned or pinned == (revision or "")):
+            return True
+    return False
 
 _state: dict[str, Any] = {"model": None, "tokenizer": None, "device": None, "load_seconds": None, "load_error": None,
           "base_model": None, "model_class": None, "adapter_tensors": None, "adapter_verified": False,
@@ -90,8 +105,11 @@ def load() -> None:
         # tower. Other base models load through AutoModelForCausalLM.
         model_cls = (getattr(transformers, "Qwen3_5ForCausalLM", None) if "qwen3.5" in base_name.lower() else None) \
             or transformers.AutoModelForCausalLM
+        if not model_allowed(base_name, REVISION):
+            raise RuntimeError(f"organization policy does not allow loading {base_name!r} at revision {REVISION!r}")
+        pin = {"revision": REVISION} if REVISION else {}
         base = model_cls.from_pretrained(base_name, dtype=dtype, device_map="cuda" if cuda else None,
-                                         local_files_only=OFFLINE)
+                                         local_files_only=OFFLINE, **pin)
         if not USE_ADAPTER:
             # Base model only (no adapter configured, or NOVUS_LLM_ADAPTER=0).
             model, adapter_tensors, merged = base, "disabled", True
@@ -105,9 +123,10 @@ def load() -> None:
             if merged:
                 model = model.merge_and_unload()
         model.eval()
-        tokenizer = AutoTokenizer.from_pretrained(ADAPTER_PATH if USE_ADAPTER else base_name, local_files_only=OFFLINE)
+        tokenizer = AutoTokenizer.from_pretrained(ADAPTER_PATH if USE_ADAPTER else base_name, local_files_only=OFFLINE,
+                                                  **({} if USE_ADAPTER else pin))
         _state.update(model=model, tokenizer=tokenizer, device=str(next(model.parameters()).device),
-                      base_model=base_name, model_class=model_cls.__name__,
+                      base_model=base_name, revision=REVISION, model_class=model_cls.__name__,
                       adapter_tensors=adapter_tensors, adapter_verified=adapter_tensors != "disabled", merged=merged,
                       load_seconds=round(time.perf_counter() - start, 1))
         log(f"loaded {model_cls.__name__} + adapter ({adapter_tensors} tensors verified, merged={merged}) "

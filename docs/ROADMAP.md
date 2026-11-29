@@ -33,7 +33,7 @@ order. Tick items off as they land and link the pull request.
 
 ## 3. Code quality gates
 
-- [x] Coverage measured in CI (`locked` job) with a minimum (`fail_under`, now 69 at 70.2%);
+- [x] Coverage measured in CI (`locked` job) with a minimum (`fail_under`, now 70 at 71.1%);
       raise it as tests are added (item 5)
 - [x] mypy in CI for the linux, win32 and darwin code paths (`check_untyped_defs`); fixed the
       118 errors it reported, including two real bugs
@@ -61,16 +61,31 @@ order. Tick items off as they land and link the pull request.
 
 ## 5. Testing depth
 
-- [ ] End-to-end tests over the HTTP transport with a real MCP client
-- [ ] Performance tests on large repositories (indexing time, memory, graph size)
-- [ ] Fuzz or property-based tests for source parsing and the sandbox's command checks
-- [ ] Run `eval_gnn.py` in CI and fail on model quality regressions
+- [x] End-to-end tests over stdio and authenticated HTTP with a real MCP client (`tests/test_e2e.py`):
+      a whole workflow against a separate server process, checking the repository and the audit log
+- [x] Performance benchmark on generated repositories with budgets (`benchmarks/`, CI job
+      `performance`). Found and fixed: quadratic codebase analysis (12 s to 0.5 s at 4,000 files) and
+      slow index writes (4.7 s to 1.6 s per change at 2,000 files with the GNN)
+- [x] Property-based tests (`tests/test_properties.py`) for test-command validation, parsing and
+      rewriting, and configuration files; deep profile weekly. Found and fixed: a tokenizer crash on
+      Python 3.12+ that broke indexing. Writing them also exposed a ReDoS in rule-pack patterns that
+      froze the whole server (`tests/test_regex_safety.py`)
+- [x] GNN quality gate in CI (`eval_gnn --gate`, `models/quality_gate.json`)
+- [ ] Shard the index file, so a refresh writes only what changed (it rewrites the whole index:
+      1.6 s per change at 2,000 files with the GNN, where the index is 59 MB)
+- [ ] Reduce indexing memory with the GNN (1.4 GB peak at 2,000 files; 63 MB without)
 
 ## 6. AI/ML governance
 
-- [ ] Model card for `models/smell_gnn.pt`: training data, metrics, limitations, intended use
-- [ ] Statement on what the local LLM sees, model sources and licences, and how to use
-      another model
+- [x] Model card for `models/smell_gnn.pt` (`models/MODEL_CARD.md`, shipped with the model): identity and
+      SHA-256, intended use, training data, per-label metrics with the real-code evidence behind them,
+      limitations; `tests/test_model_card.py` fails when the checkpoint changes and the card does not
+- [x] `docs/ai.md`: what the GNN and the local LLM see, what leaves the machine, the gates LLM output
+      must pass, models and licences, how to use another model
+- [x] Policy `llm_models` allowlist and `NOVUS_LLM_REVISION` pinning; Hugging Face telemetry off
+- [x] Training records provenance (packages with versions and licences, interpreter, libraries)
+- [ ] Retrain the GNN to record provenance for the shipped checkpoint, and add real-code examples of
+      `PY-SMELL-002`, `-004` and `-005` (legacy corpora) so their accuracy is measured, not assumed
 
 ## 7. Project governance
 

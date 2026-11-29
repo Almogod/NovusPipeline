@@ -33,3 +33,6 @@ src/novuspipeline/models/eval_report.json
 .idea/
 .DS_Store
 Thumbs.db
+
+# Hypothesis (property-based tests)
+.hypothesis/
