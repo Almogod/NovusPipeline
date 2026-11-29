@@ -75,7 +75,17 @@ jobs:
           python-version: "3.13"
       - run: pip install pip-audit
       - run: pip install .
-      - run: pip-audit --skip-editable --progress-spinner off
+      # Ignored advisories have no fixed release and are unreachable here; each is justified in
+      # SECURITY.md ("Dependency advisories") and its precondition is guarded by tests/test_dependency_exposure.py.
+      # Re-check them whenever chromadb is upgraded, and drop the ignores once a fixed version exists.
+      #   chromadb: CVE-2026-45829 / 45830 / 45831 / 45833 affect only Chroma's own HTTP server and its
+      #   auth/RBAC providers. NovusPipeline uses the embedded PersistentClient and never runs that server.
+      - run: >-
+          pip-audit --skip-editable --progress-spinner off
+          --ignore-vuln PYSEC-2026-311  --ignore-vuln GHSA-f4j7-r4q5-qw2c
+          --ignore-vuln PYSEC-2026-3813 --ignore-vuln GHSA-2wm9-hf6c-p5cr
+          --ignore-vuln PYSEC-2026-3814 --ignore-vuln GHSA-36p7-vc44-83pf
+          --ignore-vuln PYSEC-2026-3815 --ignore-vuln GHSA-xph7-9rjv-w5fr
 
   container:
     runs-on: ubuntu-latest

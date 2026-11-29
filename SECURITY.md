@@ -61,4 +61,17 @@ permissions. Its protections, and their limits:
   policy's `llm_offline`); no code is sent to any service, and ChromaDB telemetry
   is disabled.
 
+## Dependency advisories
+
+CI audits a core install with `pip-audit` on every push. Advisories are ignored
+only when no fixed release exists and the vulnerable code cannot be reached from
+NovusPipeline; each is listed here, guarded by a test, and re-checked on upgrade.
+
+| Package | Advisories | Why it does not apply |
+| --- | --- | --- |
+| chromadb 1.5.x | CVE-2026-45829 (PYSEC-2026-311, GHSA-f4j7-r4q5-qw2c), CVE-2026-45830 (PYSEC-2026-3813, GHSA-2wm9-hf6c-p5cr), CVE-2026-45831 (PYSEC-2026-3815, GHSA-xph7-9rjv-w5fr), CVE-2026-45833 (PYSEC-2026-3814, GHSA-36p7-vc44-83pf) | All four are in Chroma's own HTTP server: its collection endpoints (embedding-function config with `trust_remote_code`) and its tenant/RBAC authorization. NovusPipeline uses Chroma only as an embedded library (`PersistentClient` on a local directory), with its own offline TF-IDF embedding function, and never starts a Chroma server, opens a Chroma port, or loads Chroma embedding models. The HTTP port NovusPipeline serves is its own MCP server. `tests/test_dependency_exposure.py` fails if that changes. |
+
+Do not run `chroma run` against the NovusPipeline data directory, or expose a
+Chroma server built from this environment, until chromadb publishes a fix.
+
 Deployment guidance for organizations is in [docs/enterprise.md](docs/enterprise.md).

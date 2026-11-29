@@ -52,6 +52,9 @@ All notable changes to this project are documented here. The format follows
 - `.novus_index/` contains its own `.gitignore`, so it no longer shows up in `git status`.
 
 ### Security
+- Dependency audit: chromadb CVE-2026-45829, -45830, -45831 and -45833 (no fixed release yet) are
+  documented as not applicable in SECURITY.md: they affect only Chroma's HTTP server and auth providers,
+  and NovusPipeline uses the embedded client. A test fails if that stops being true.
 - Test commands may no longer contain absolute paths, `~` or `..`: they pointed
   out of the sandbox copy at real files (`pytest --basetemp=<dir>` empties that
   directory). Options that start another program are refused (`go test -exec`,
