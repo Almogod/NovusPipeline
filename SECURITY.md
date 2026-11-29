@@ -2,7 +2,14 @@
 
 ## Supported versions
 
-Security fixes are released for the latest minor version on PyPI.
+| Version | Security fixes |
+|---|---|
+| Latest minor release | yes |
+| The minor release before it | for 3 months after the latest minor came out |
+| Older | no |
+
+Fixes ship as patch releases. The full policy, including what counts as the public interface
+and how it is deprecated, is in [docs/versioning.md](docs/versioning.md).
 
 ## Reporting a vulnerability
 

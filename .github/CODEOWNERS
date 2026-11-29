@@ -1,0 +1,13 @@
+# Who reviews what. GitHub requests a review from the owners of every changed file.
+# Add people or teams as the project grows (e.g. `/src/novuspipeline/sandbox.py @org/security`).
+*                                @Almogod
+
+# Security boundaries: changes here need particular care (see SECURITY.md).
+/src/novuspipeline/sandbox.py    @Almogod
+/src/novuspipeline/auth.py       @Almogod
+/src/novuspipeline/policy.py     @Almogod
+/src/novuspipeline/audit.py      @Almogod
+/src/novuspipeline/regex_safety.py @Almogod
+/.github/workflows/              @Almogod
+/Dockerfile                      @Almogod
+/deploy/                         @Almogod

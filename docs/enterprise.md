@@ -3,7 +3,7 @@
 This guide is for the platform, security and developer-tooling teams who roll NovusPipeline
 out to many developers or run it as a shared service. It covers authentication and roles,
 the organization policy, the audit log, the container image, network egress and supply-chain
-verification. The [README](../README.md) covers day-to-day use.
+verification. The [README](https://github.com/Almogod/NovusPipeline#readme) covers day-to-day use.
 
 ## Deployment models
 
@@ -221,7 +221,7 @@ Kubernetes: one Deployment per repository; see [Reference deployment](#reference
 
 ## Reference deployment
 
-Two starting points in [`deploy/`](../deploy), for one server serving one repository. Both
+Two starting points in [`deploy/`](https://github.com/Almogod/NovusPipeline/tree/main/deploy), for one server serving one repository. Both
 were tested end to end: TLS, probes, authentication, a tool call through the proxy, the size
 and rate limits, and revoking a token by editing the tokens file while the server runs.
 
@@ -340,4 +340,4 @@ advisories surface between changes. OpenSSF Scorecard results are published at
   reference deployment does).
 - Tokens file changes apply within a few seconds; changes to `NOVUS_AUTH_TOKEN`, the OIDC
   settings or the policy file need a restart.
-- Without Docker, the test sandbox is not a VM (see [SECURITY.md](../SECURITY.md)).
+- Without Docker, the test sandbox is not a VM (see [SECURITY.md](https://github.com/Almogod/NovusPipeline/blob/main/SECURITY.md)).

@@ -1,5 +1,8 @@
 # Contributing
 
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Use the
+issue forms for bugs and feature requests, and report vulnerabilities privately ([SECURITY.md](SECURITY.md)).
+
 ## Setup
 
 ```shell
@@ -45,6 +48,26 @@ the test with `@example(...)` so it stays covered. When coverage goes up, raise 
 `pyproject.toml` to the new level so it cannot slip back; never lower it to make a change pass.
 New code should be typed: mypy checks function bodies even without annotations
 (`check_untyped_defs`), but annotated signatures are what make the check useful.
+
+## Documentation
+
+The documentation site (https://almogod.github.io/NovusPipeline/docs/) is built from `docs/` with
+MkDocs; `pages.yml` publishes it, with the landing page in `website/`, on every push to `main`.
+The pages under `docs/reference/` are generated from the code and list the public interface
+([docs/versioning.md](docs/versioning.md)): every tool, prompt, command, option, environment
+variable, policy key and metric. After changing any of them:
+
+```shell
+python docs/gen_reference.py          # rewrite docs/reference/; CI fails (--check) when they are stale
+pip install -r .github/ci/requirements-docs.txt
+mkdocs serve                          # preview at http://127.0.0.1:8000/NovusPipeline/docs/
+mkdocs build --strict -d /tmp/site && python docs/check_site.py /tmp/site   # what CI runs
+```
+
+The diff in `docs/reference/` is the interface change reviewers see. Renaming or removing an
+item, or changing a default, follows the deprecation rules in `docs/versioning.md`, and the
+CHANGELOG says what users must do. A new environment variable or policy key also needs a
+description in `docs/gen_reference.py`, which fails when one is missing.
 
 ## Dependencies
 
@@ -95,6 +118,8 @@ changes that weaken them need a design discussion first.
   interpreter (a `.venv-llm` in the repository root is found automatically).
 
 ## Releases
+
+Version numbers, deprecation and the support window follow [docs/versioning.md](docs/versioning.md).
 
 1. Update `__version__` in `src/novuspipeline/__init__.py` and `CHANGELOG.md`.
 2. Tag `vX.Y.Z` and publish a GitHub release; the `publish` workflow builds,

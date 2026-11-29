@@ -14,13 +14,21 @@ updates:
     directory: /docker
     schedule:
       interval: monthly
-  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom, uv, kubernetes-validate).
+  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom, uv, kubernetes-validate, mkdocs).
   - package-ecosystem: pip
     directory: /.github/ci
     schedule:
       interval: monthly
     groups:
       ci-tools:
+        patterns: ["*"]
+  # The landing page (website/).
+  - package-ecosystem: npm
+    directory: /website
+    schedule:
+      interval: monthly
+    groups:
+      website:
         patterns: ["*"]
   # Base images in the Dockerfile (pinned by digest).
   - package-ecosystem: docker

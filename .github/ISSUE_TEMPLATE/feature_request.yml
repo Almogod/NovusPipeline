@@ -1,0 +1,28 @@
+name: Feature request
+description: Suggest a new capability or a change.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem would this solve?
+      description: The situation you are in, before any solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you considered
+  - type: checkboxes
+    id: compatibility
+    attributes:
+      label: Compatibility
+      description: See the versioning policy (docs/versioning.md).
+      options:
+        - label: This would change or remove something that exists today (a tool, parameter, setting or file format)

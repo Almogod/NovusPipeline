@@ -30,6 +30,7 @@ NovusPipeline finds legacy code smells (built-in rules, [Ruff](https://docs.astr
 | 🔒 **Local** | Everything runs on your machine: your code never leaves it |
 | 🏢 **Governed** | Org-wide policy, SSO/token auth with roles, and a tamper-evident audit log ([details](docs/enterprise.md)) |
 
+<!-- --8<-- [start:quickstart] -->
 ## 📦 Install
 
 Requires Python 3.11+. The server runs on your machine and is launched by your MCP client.
@@ -60,6 +61,7 @@ Claude Desktop (`claude_desktop_config.json`), Cursor (`.cursor/mcp.json`) and s
 Claude Code: `claude mcp add novuspipeline -- uvx --from "novuspipeline[gnn]" novuspipeline --workspace /path/to/project`
 
 Then ask your agent to use the `modernization_workflow` prompt, or call `get_codebase_overview` to start.
+<!-- --8<-- [end:quickstart] -->
 
 ## ⌨️ Fix a project from the terminal
 
@@ -299,7 +301,11 @@ NovusPipeline can be rolled out to many developers or run as a shared service. T
 
 ## 👩‍💻 Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and design rules, [docs/architecture.md](docs/architecture.md) for how the pieces fit together, and [docs/design-history.md](docs/design-history.md) for design decisions and evaluation results. Report vulnerabilities as described in [SECURITY.md](SECURITY.md); changes are listed in [CHANGELOG.md](CHANGELOG.md).
+The full documentation, with a reference for every tool, command and setting, is at
+[almogod.github.io/NovusPipeline/docs](https://almogod.github.io/NovusPipeline/docs/); releases follow the
+[versioning and support policy](docs/versioning.md).
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and design rules, [docs/architecture.md](docs/architecture.md) for how the pieces fit together, and [docs/design-history.md](docs/design-history.md) for design decisions and evaluation results. Report vulnerabilities as described in [SECURITY.md](SECURITY.md); changes are listed in [CHANGELOG.md](CHANGELOG.md). Participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## 📄 License
 

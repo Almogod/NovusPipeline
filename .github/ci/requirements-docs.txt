@@ -1,0 +1,3 @@
+# The documentation site (mkdocs.yml; ci.yml "docs" and pages.yml). Pinned; Dependabot proposes updates.
+mkdocs==1.6.1
+mkdocs-material==9.8.1
