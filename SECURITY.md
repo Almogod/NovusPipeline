@@ -33,6 +33,12 @@ permissions. Its protections, and their limits:
   read files by absolute path, can write to them on Linux and macOS, and have
   network access on Windows and macOS. Only modernize code you would run in
   your own terminal, or use Docker.
+- **Rule-pack patterns** (including the workspace's own `.novus/standards/` packs) are
+  refused when they could backtrack catastrophically (nested quantifiers such as
+  `(a+)+`, repeated overlapping alternatives such as `(a|ab)+`): Python's `re` cannot
+  be interrupted and holds the interpreter lock, so one such pattern and one matching
+  line of code would freeze the whole server. Lines over 4,000 characters are not
+  matched against patterns.
 - **Git** commands run in the workspace with your git configuration. Do not
   point the server at a directory whose `.git` folder came from someone else
   (for example an unpacked archive): git itself runs programs named in

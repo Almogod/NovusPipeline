@@ -32,7 +32,16 @@ coverage report                             # fails below [tool.coverage.report]
 python -m build && twine check dist/*
 ```
 
-All of them must pass before merging. When coverage goes up, raise `fail_under` in
+All of them must pass before merging. CI also runs:
+
+```shell
+python benchmarks/index_benchmark.py --check benchmarks/budgets.json   # index time and memory budgets
+python -m novuspipeline.eval_gnn --gate                                # GNN quality (needs the [gnn] extra)
+HYPOTHESIS_PROFILE=deep python -m unittest discover -s tests -p test_properties.py   # weekly: more examples
+```
+
+A property test that fails prints the smallest failing input: fix the bug, then add that input to
+the test with `@example(...)` so it stays covered. When coverage goes up, raise `fail_under` in
 `pyproject.toml` to the new level so it cannot slip back; never lower it to make a change pass.
 New code should be typed: mypy checks function bodies even without annotations
 (`check_untyped_defs`), but annotated signatures are what make the check useful.

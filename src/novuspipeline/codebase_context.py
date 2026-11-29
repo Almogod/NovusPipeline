@@ -29,6 +29,7 @@ import os
 import textwrap
 import threading
 import time
+from collections import Counter
 from collections.abc import Iterable
 from typing import Any
 
@@ -187,8 +188,11 @@ class CodebaseIndex:
             with open(ignore, "w", encoding="utf-8") as f:
                 f.write("*\n")
         tmp = self.index_path + ".tmp"
+        # json.dumps uses the C encoder; json.dump (streaming to the file) does not, which made
+        # every refresh of a large index take seconds. The written text is identical.
+        text = json.dumps({"version": INDEX_VERSION, "meta": self.meta, "files": self.files})
         with open(tmp, "w", encoding="utf-8") as f:
-            json.dump({"version": INDEX_VERSION, "meta": self.meta, "files": self.files}, f)
+            f.write(text)
         os.replace(tmp, self.index_path)
 
     def _workspace_files(self) -> Iterable[str]:
@@ -460,14 +464,36 @@ class CodebaseIndex:
     def dependencies(self, rel: str) -> dict[str, list[str]]:
         return {p: sorted(n) for p, n in self._forward()[rel].items()}
 
+    def _reverse(self) -> dict[str, dict[str, set]]:
+        """{imported file: {importing file: names}}, the import graph reversed once per index state
+        (dependents of every file is then linear in the graph, not quadratic in the file count)."""
+        if "reverse" not in self._cache:
+            reverse: dict[str, dict[str, set]] = {}
+            for other, uses in self._forward().items():  # in file order, as dependents() reports
+                for target, names in uses.items():
+                    reverse.setdefault(target, {})[other] = names
+            self._cache["reverse"] = reverse
+        return self._cache["reverse"]
+
     def dependents(self, rel: str) -> dict[str, list[str]]:
-        return {other: sorted(uses[rel]) for other, uses in self._forward().items() if rel in uses}
+        return {other: sorted(names) for other, names in self._reverse().get(rel, {}).items()}
+
+    def _tests_by_name(self) -> dict[str, list[str]]:
+        """{file name: [test files with that name]}, cached until the next change."""
+        if "tests_by_name" not in self._cache:
+            by_name: dict[str, list[str]] = {}
+            for p, r in self.files.items():
+                if r["is_test"]:
+                    by_name.setdefault(os.path.basename(p), []).append(p)
+            self._cache["tests_by_name"] = by_name
+        return self._cache["tests_by_name"]
 
     def related_tests(self, rel: str) -> list[str]:
         tests = {p for p in self.dependents(rel) if self.files[p]["is_test"]}
         stem = os.path.basename(rel)[:-3]
-        tests.update(p for p, r in self.files.items()
-                     if r["is_test"] and os.path.basename(p) in (f"test_{stem}.py", f"{stem}_test.py"))
+        by_name = self._tests_by_name()
+        tests.update(by_name.get(f"test_{stem}.py", []))
+        tests.update(by_name.get(f"{stem}_test.py", []))
         return sorted(tests)
 
     def api_surface(self, rel: str) -> list[str]:
@@ -576,10 +602,21 @@ class CodebaseIndex:
         for group in shapes.values():
             if len(group) < 2:
                 continue
-            for rel, fn in group:
-                others = [f"`{p}::{f['qualname']}` (L{f['lineno']})" for p, f in group if (p, f["qualname"]) != (rel, fn["qualname"])]
-                add(rel, "CTX-CLONE", f"`{fn['qualname']}` has the same structure as {', '.join(others[:3])}"
-                    + (f" (+{len(others) - 3} more)" if len(others) > 3 else ""), fn["lineno"])
+            # Each member lists the first three others and a count: linear in the group size
+            # (building the full list of others for every member was quadratic).
+            keys = [(p, f["qualname"]) for p, f in group]
+            labels = [f"`{p}::{f['qualname']}` (L{f['lineno']})" for p, f in group]
+            same = Counter(keys)
+            for (rel, fn), key in zip(group, keys):
+                first = []
+                for other_key, label in zip(keys, labels):
+                    if other_key != key:
+                        first.append(label)
+                        if len(first) == 3:
+                            break
+                n_others = len(group) - same[key]
+                add(rel, "CTX-CLONE", f"`{fn['qualname']}` has the same structure as {', '.join(first)}"
+                    + (f" (+{n_others - 3} more)" if n_others > 3 else ""), fn["lineno"])
 
         # Untested hotspots, god modules, deprecated APIs, unresolvable dynamic imports.
         deprecated = self.meta.get("deprecated", {})

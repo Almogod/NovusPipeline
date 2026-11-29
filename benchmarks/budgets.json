@@ -1,0 +1,4 @@
+{
+  "250": {"cold_s": 6, "warm_s": 0.1, "one_change_s": 0.5, "analysis_s": 0.5, "peak_rss_mb": 150, "index_mb": 3},
+  "2000": {"cold_s": 45, "warm_s": 0.3, "one_change_s": 2, "analysis_s": 1.0, "peak_rss_mb": 250, "index_mb": 20}
+}

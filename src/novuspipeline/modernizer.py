@@ -45,7 +45,9 @@ def mask_strings_and_comments(code: str) -> str:
     """
     try:
         tokens = list(tokenize.generate_tokens(io.StringIO(code).readline))
-    except (tokenize.TokenError, IndentationError, SyntaxError):
+    except (tokenize.TokenError, SyntaxError, ValueError, RecursionError, MemoryError):
+        # ValueError covers UnicodeDecodeError, which CPython's tokenizer raises for some
+        # text (e.g. "\r\x80"); found by tests/test_properties.py.
         return code
 
     line_starts = [0]

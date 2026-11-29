@@ -1,0 +1,7 @@
+{
+  "_about": "Minimums for `python -m novuspipeline.eval_gnn --gate` (CI job gnn-quality). Deterministic suites only. Measured with the bundled checkpoint: in-distribution macro-F1 1.0, contrast 1.0 for every label, invariance 0.995 / 0.9975 / 1.0, needle p = 1.0 at every size. Re-measure and update together with a retrained checkpoint; never lower a minimum to make a change pass.",
+  "in_distribution_macro_f1": 0.97,
+  "contrast_accuracy": 1.0,
+  "invariance": {"rename_parameters": 0.98, "reorder_definitions": 0.98, "add_docstrings": 0.98},
+  "needle_min_probability": 0.9
+}
