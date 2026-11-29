@@ -177,6 +177,14 @@ class TestNotARepository(unittest.TestCase):
         self.assertTrue(repo.head.is_valid())
         self.assertIn("m.py", repo.git.ls_files())
 
+    def test_bare_repository_is_refused_clearly(self):
+        bare = os.path.join(self.root, "bare.git")
+        git.Repo.init(bare, bare=True)
+        result = fixer.preflight(bare)  # used to raise: a bare repository has no working tree
+        self.assertFalse(result.ok)
+        self.assertIn("bare git repository", result.problem)
+        self.assertFalse(result.can_initialize)
+
 
 if __name__ == "__main__":
     unittest.main()

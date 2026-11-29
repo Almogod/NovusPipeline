@@ -77,7 +77,10 @@ def _require_torch():
 
 def build_model(config: GNNConfig | None = None):
     """Constructs a fresh, untrained SmellGNN for `config`."""
-    config = config or GNNConfig()
+    return _build_model(config or GNNConfig())
+
+
+def _build_model(config: GNNConfig):
     torch = _require_torch()
     import torch.nn as nn
     import torch.nn.functional as F

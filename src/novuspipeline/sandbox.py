@@ -70,7 +70,7 @@ def _scrubbed_env(home: str) -> dict[str, str]:
 
 def _link_dir(src: str, dst: str) -> bool:
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             import _winapi
             _winapi.CreateJunction(src, dst)  # junctions need no admin rights
         else:
@@ -96,7 +96,7 @@ def unlink_dependency_dirs(dst: str) -> None:
         try:
             if os.path.islink(path):
                 os.unlink(path)
-            elif os.name == "nt" and os.path.isdir(path) and getattr(os.path, "isjunction", lambda p: False)(path):
+            elif sys.platform == "win32" and os.path.isdir(path) and getattr(os.path, "isjunction", lambda p: False)(path):
                 os.rmdir(path)  # removes the junction itself, not the directory it points to
         except OSError:
             pass
@@ -113,8 +113,15 @@ def copy_workspace(src: str, dst: str) -> None:
 
 # --------------------------------------------------------------------------- Windows job objects
 
+def _process_handle(proc: subprocess.Popen) -> int:
+    """The Windows process handle behind a Popen (a private attribute the type stubs do not declare)."""
+    return int(proc._handle)  # type: ignore[attr-defined]
+
+
 def _windows_job(memory_mb: int, max_processes: int):
     """A Job Object that limits memory/process count and kills everything when closed."""
+    if sys.platform != "win32":  # only called on Windows; also lets type checkers skip it elsewhere
+        raise OSError("Windows only")
     import ctypes
     from ctypes import wintypes
 
@@ -155,18 +162,22 @@ def _windows_job(memory_mb: int, max_processes: int):
 
 def _windows_assign_to_job(proc: subprocess.Popen, job) -> None:
     """Assigns a CREATE_SUSPENDED process to the job before it runs (no escape window)."""
+    if sys.platform != "win32":  # only called on Windows; also lets type checkers skip it elsewhere
+        raise OSError("Windows only")
     import ctypes
     from ctypes import wintypes
 
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    if not kernel32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(int(proc._handle))):
+    if not kernel32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(_process_handle(proc))):
         raise OSError(ctypes.get_last_error(), "AssignProcessToJobObject failed")
 
 
 def _windows_resume(proc: subprocess.Popen) -> None:
+    if sys.platform != "win32":  # only called on Windows; also lets type checkers skip it elsewhere
+        raise OSError("Windows only")
     import ctypes
     from ctypes import wintypes
-    ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(int(proc._handle)))
+    ctypes.WinDLL("ntdll").NtResumeProcess(wintypes.HANDLE(_process_handle(proc)))
 
 
 # Runs the real command as a child of a process whose token was lowered. The child is
@@ -177,7 +188,7 @@ _TRAMPOLINE = "import subprocess, sys; sys.exit(subprocess.call(sys.argv[1:]))"
 
 
 def low_integrity_enabled() -> bool:
-    return os.name == "nt" and os.environ.get("NOVUS_SANDBOX_LOW_INTEGRITY", "1") != "0"
+    return sys.platform == "win32" and os.environ.get("NOVUS_SANDBOX_LOW_INTEGRITY", "1") != "0"
 
 
 def allow_sandbox_writes(path: str) -> bool:
@@ -198,6 +209,8 @@ def allow_sandbox_writes(path: str) -> bool:
 
 def _windows_lower_integrity(proc: subprocess.Popen) -> None:
     """Drops a CREATE_SUSPENDED process to low integrity: no writes to medium-integrity objects (the user's files)."""
+    if sys.platform != "win32":  # only called on Windows; also lets type checkers skip it elsewhere
+        raise OSError("Windows only")
     import ctypes
     from ctypes import wintypes
 
@@ -217,7 +230,7 @@ def _windows_lower_integrity(proc: subprocess.Popen) -> None:
 
     TOKEN_QUERY, TOKEN_ADJUST_DEFAULT, TokenIntegrityLevel, SE_GROUP_INTEGRITY = 0x0008, 0x0080, 25, 0x20
     token = wintypes.HANDLE()
-    if not advapi32.OpenProcessToken(wintypes.HANDLE(int(proc._handle)), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT,
+    if not advapi32.OpenProcessToken(wintypes.HANDLE(_process_handle(proc)), TOKEN_QUERY | TOKEN_ADJUST_DEFAULT,
                                      ctypes.byref(token)):
         raise OSError(ctypes.get_last_error(), "OpenProcessToken failed")
     sid = ctypes.c_void_p()
@@ -235,6 +248,8 @@ def _windows_lower_integrity(proc: subprocess.Popen) -> None:
 
 
 def _windows_close_job(job) -> None:
+    if sys.platform != "win32":  # only called on Windows; also lets type checkers skip it elsewhere
+        raise OSError("Windows only")
     import ctypes
     from ctypes import wintypes
     kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -246,6 +261,8 @@ def _windows_close_job(job) -> None:
 
 def _posix_preexec(memory_mb: int, max_processes: int):
     def apply() -> None:
+        if sys.platform == "win32":  # never used there (Windows uses job objects); lets type checkers skip it
+            return
         import resource
         os.setsid()
         for limit, value in ((resource.RLIMIT_AS, memory_mb * 1024 * 1024), (resource.RLIMIT_NPROC, max_processes)):
@@ -337,7 +354,7 @@ def run(args: list[str], workspace: str, timeout: int, copy: bool = True) -> San
         kwargs: dict = {"cwd": workdir, "env": env, "stdin": subprocess.DEVNULL, "stdout": subprocess.PIPE,
                         "stderr": subprocess.STDOUT, "text": True, "encoding": "utf-8", "errors": "replace"}
         job = None
-        if os.name == "nt":
+        if sys.platform == "win32":
             kwargs["creationflags"] = 0x00000004  # CREATE_SUSPENDED until the job and integrity level are set
             try:
                 job = _windows_job(MEMORY_LIMIT_MB, PROCESS_LIMIT)
@@ -355,7 +372,7 @@ def run(args: list[str], workspace: str, timeout: int, copy: bool = True) -> San
         start = time.perf_counter()
         proc = subprocess.Popen(args, **kwargs)
         try:
-            if os.name == "nt":
+            if sys.platform == "win32":
                 try:  # the process is suspended: nothing of it has run yet
                     if job is not None:
                         _windows_assign_to_job(proc, job)
@@ -380,7 +397,7 @@ def run(args: list[str], workspace: str, timeout: int, copy: bool = True) -> San
                 if job is not None:
                     _windows_close_job(job)
                     job = None
-                elif os.name != "nt":
+                elif sys.platform != "win32":
                     import signal
                     with contextlib.suppress(OSError):
                         os.killpg(proc.pid, signal.SIGKILL)

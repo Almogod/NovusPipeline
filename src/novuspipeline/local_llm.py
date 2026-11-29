@@ -109,6 +109,7 @@ class LLMWorker:
 
     @staticmethod
     def _pump(proc: subprocess.Popen, lines: "queue.Queue[str]") -> None:
+        assert proc.stdout is not None  # started with stdout=PIPE
         for line in proc.stdout:
             lines.put(line)
         lines.put("")  # EOF marker: worker exited
@@ -123,8 +124,11 @@ class LLMWorker:
                 self._start()
             self._next_id += 1
             req_id = self._next_id
-            self._proc.stdin.write(json.dumps({"id": req_id, "op": op, **payload}) + "\n")
-            self._proc.stdin.flush()
+            proc = self._proc
+            if proc is None or proc.stdin is None:
+                raise RuntimeError("the local LLM worker did not start")
+            proc.stdin.write(json.dumps({"id": req_id, "op": op, **payload}) + "\n")
+            proc.stdin.flush()
             while True:
                 try:
                     line = self._lines.get(timeout=timeout)

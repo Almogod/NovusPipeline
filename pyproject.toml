@@ -64,7 +64,33 @@ packages = ["src/novuspipeline"]
 include = ["src/novuspipeline", "tests", "docs", "README.md", "CHANGELOG.md", "SECURITY.md", "CONTRIBUTING.md", "LICENSE"]
 
 [dependency-groups]
-dev = ["build>=1.2", "twine>=5", "ruff>=0.6"]
+dev = ["build>=1.2", "twine>=5", "ruff>=0.6", "mypy>=2.4", "coverage>=7.17"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["src/novuspipeline"]
+check_untyped_defs = true
+strict_equality = true
+extra_checks = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# Optional ML extras (not installed where CI type-checks: the core install), and ruff,
+# whose Python package only locates the ruff binary and ships no type information.
+module = ["torch", "torch.*", "torch_geometric.*", "transformers.*", "peft.*", "safetensors.*", "ruff.*"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+branch = true
+source = ["novuspipeline"]
+
+[tool.coverage.report]
+# Measured on the locked core install (no torch), where CI enforces it. Raise it as coverage
+# grows; never lower it to make a change pass.
+fail_under = 68
+precision = 1
 
 [tool.ruff]
 line-length = 120

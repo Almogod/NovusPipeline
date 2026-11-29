@@ -26,7 +26,7 @@ from array import array
 from collections import Counter
 from collections.abc import Sequence
 from contextlib import closing
-from typing import Any
+from typing import Any, Literal, overload
 
 
 def data_dir() -> str:
@@ -527,6 +527,12 @@ def _collection_metadata() -> dict:
     }
 
 
+@overload
+def get_collection(create: Literal[True]) -> GuidelineCollection: ...
+@overload
+def get_collection(create: bool = False) -> GuidelineCollection | None: ...
+
+
 def get_collection(create: bool = False) -> GuidelineCollection | None:
     """
     The guideline store, or None if it does not exist and `create` is False. The first
@@ -552,7 +558,7 @@ def ensure_seeded() -> GuidelineCollection:
     collection = get_collection()
     if collection is None or collection.count() == 0:
         seed_rag_database(reset=False)
-        collection = get_collection()
+        collection = get_collection(create=True)
     return collection
 
 
@@ -593,7 +599,7 @@ def similarity_from_distance(distance: float) -> float:
 
 def verify_retrieval(query: str = "async python blocking io", n: int = 3) -> None:
     """Quick sanity check - query the freshly seeded collection."""
-    col = get_collection()
+    col = ensure_seeded()
     results = col.query(query_texts=[query], n_results=n, include=["documents", "metadatas", "distances"])
     _safe_print(f"\n[NovusPipeline RAG] Retrieval check (query='{query}'):")
     for i, (doc, meta, dist) in enumerate(zip(

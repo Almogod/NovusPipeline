@@ -6,18 +6,36 @@
 git clone https://github.com/Almogod/NovusPipeline && cd NovusPipeline
 python -m venv .venv && .venv/Scripts/activate        # source .venv/bin/activate on macOS/Linux
 pip install torch --index-url https://download.pytorch.org/whl/cpu   # Linux/Windows: avoids CUDA wheels
-pip install -e ".[gnn]" build twine ruff
+pip install -e ".[gnn]" build twine ruff mypy coverage
+```
+
+Or, with the exact versions CI uses (core install, no torch):
+
+```shell
+pip install -r .github/ci/requirements-uv.txt
+uv sync                       # creates .venv from uv.lock, including the dev tools
+```
+
+To run the checks below automatically before each commit:
+
+```shell
+pip install pre-commit && pre-commit install
 ```
 
 ## Checks (CI runs the same)
 
 ```shell
 ruff check src tests
-python -m unittest discover -s tests -v    # git and file tests run in throwaway repositories
+mypy                                        # settings in pyproject.toml; CI also runs --platform win32 and darwin
+coverage run -m unittest discover -s tests -v   # git and file tests run in throwaway repositories
+coverage report                             # fails below [tool.coverage.report] fail_under
 python -m build && twine check dist/*
 ```
 
-All three must pass before merging.
+All of them must pass before merging. When coverage goes up, raise `fail_under` in
+`pyproject.toml` to the new level so it cannot slip back; never lower it to make a change pass.
+New code should be typed: mypy checks function bodies even without annotations
+(`check_untyped_defs`), but annotated signatures are what make the check useful.
 
 ## Dependencies
 

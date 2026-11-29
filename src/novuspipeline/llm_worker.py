@@ -23,13 +23,14 @@ import os
 import sys
 import time
 import traceback
+from typing import Any
 
 ADAPTER_PATH = os.environ.get("NOVUS_LLM_PATH", "")
 BASE_MODEL = os.environ.get("NOVUS_LLM_BASE_MODEL", "unsloth/Qwen3.5-2B")
 USE_ADAPTER = bool(ADAPTER_PATH) and os.environ.get("NOVUS_LLM_ADAPTER", "1") != "0"
 OFFLINE = os.environ.get("NOVUS_LLM_OFFLINE") == "1"
 
-_state = {"model": None, "tokenizer": None, "device": None, "load_seconds": None, "load_error": None,
+_state: dict[str, Any] = {"model": None, "tokenizer": None, "device": None, "load_seconds": None, "load_error": None,
           "base_model": None, "model_class": None, "adapter_tensors": None, "adapter_verified": False,
           "merged": False}
 

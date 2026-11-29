@@ -14,7 +14,7 @@ from . import __version__, fixer
 def _enable_ansi() -> bool:
     if os.environ.get("NO_COLOR") or not sys.stdout.isatty():
         return False
-    if os.name == "nt":  # legacy consoles need virtual-terminal processing switched on
+    if sys.platform == "win32":  # legacy consoles need virtual-terminal processing switched on
         try:
             import ctypes
             kernel32 = ctypes.windll.kernel32

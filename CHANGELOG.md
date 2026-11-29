@@ -44,6 +44,8 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - Python 3.14 support (tested in CI on Linux, Windows and macOS).
+- Quality gates in CI: mypy (for Linux, Windows and macOS code paths), a minimum test coverage, and a
+  pre-commit configuration that runs the same checks locally.
 - Supply chain: `uv.lock` pins every dependency with hashes; the container image installs exactly
   that set on digest-pinned base images, applies Debian security updates and upgrades the base
   image's pip (whose vendored urllib3 and msgpack had advisories). CI checks the lock is current,
@@ -63,6 +65,15 @@ All notable changes to this project are documented here. The format follows
   `guidelines`, `history`, `index`, `gnn`, `similar`, `status`, backed by the same functions as the MCP
   tools. Launched by an MCP client (no terminal), `novuspipeline` still starts the MCP server.
 - `.novus_index/` contains its own `.gitignore`, so it no longer shows up in `git status`.
+
+### Fixed
+- A bare git repository is refused with a clear message; the pipeline used to report it as
+  "no commits yet" and offer to initialize git in it.
+- `add_modernization_rule` no longer reports an error for a rule it saved but that another active
+  pack (for example one the organization policy requires) overrides; it says so instead.
+- Found by the new type check, and harmless so far, but fixed so they cannot become bugs: a modernizer
+  variable reused for the organization policy and the rule packs in the same function, and the local
+  LLM worker's pipes used without checking that the worker started.
 
 ### Security
 - **ChromaDB is no longer a dependency.** Its unfixed CVE-2026-45829, -45830, -45831 and -45833 (in

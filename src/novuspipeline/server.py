@@ -42,6 +42,7 @@ import shlex
 import subprocess
 import threading
 from collections import Counter
+from typing import Any
 
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
@@ -74,7 +75,7 @@ mcp = FastMCP("NovusPipeline")
 # Tools that modify the workspace (files, git, test runs) are serialized: they run in
 # worker threads, and two concurrent pipeline runs must never interleave git operations.
 _WORKSPACE_LOCK = threading.RLock()
-_TOOL_KINDS = {
+_TOOL_KINDS: dict[str, dict[str, Any]] = {
     "read": {"read_only_hint": True, "destructive_hint": False, "idempotent_hint": True},
     "write": {"read_only_hint": False, "destructive_hint": False, "idempotent_hint": True},
     "destructive": {"read_only_hint": False, "destructive_hint": True, "idempotent_hint": False},
@@ -644,10 +645,10 @@ def _execute_test_command(command: str, workspace: str | None = None,
         if token in command:
             return None, f"Error: Command contains dangerous shell chaining character '{token}'."
     try:
-        args = shlex.split(command, posix=os.name != "nt")
+        args = shlex.split(command, posix=sys.platform != "win32")
     except ValueError as e:
         return None, f"Error: Could not parse command '{command}': {e}"
-    if os.name == "nt":
+    if sys.platform == "win32":
         args = [a[1:-1] if len(a) >= 2 and a[0] == a[-1] and a[0] in "\"'" else a for a in args]
 
     error = _validate_test_command(args)
@@ -1056,7 +1057,7 @@ def apply_code_modernization(file_path: str, modernized_code: str = "") -> str:
         original_code, newline = _read_source(full_path)
 
         new_code, applied_changes, error = _modernized_source(full_path, original_code, modernized_code)
-        if error:
+        if error or new_code is None:
             return f"{error} ('{file_path}')"
 
         notes = "\n".join(f"  - {c}" for c in applied_changes)
@@ -1287,17 +1288,17 @@ def run_autonomous_modernization_pipeline(
         llm_code = ""
         if use_llm and rel.endswith(".py"):
             smells = sorted({x["smell_id"] for x in LegacySmellDetector.scan_code(original, rel)})
-            active = _standards()
+            org_standards = _standards()
             rag = "\n\n".join(filter(None, [
-                active.prompt_block(active.scan(original, rel)),
+                org_standards.prompt_block(org_standards.scan(original, rel)),
                 query_rag_guidelines(" ".join(LegacySmellDetector._BY_ID[s]["rag_query"] for s in smells[:3])
                                      or "modernize legacy python", n_results=2)]))
             p = local_llm.propose_modernization(original, rag,
                                                 codebase_context.format_file_context(ctx) if ctx else "",
                                                 required_names=ctx["api_surface"] if ctx else [],
-                                                standards_scan=lambda c: active.scan(c, rel))
+                                                standards_scan=lambda c: org_standards.scan(c, rel))
             if p["engine"] != "rule-based" and p["validation"]["valid"] and p["code"] and p["code"] != original:
-                llm_code, std_notes = active.apply_fixes(p["code"], rel)
+                llm_code, std_notes = org_standards.apply_fixes(p["code"], rel)
                 engine_note = (f"Engine: `{p['engine']}` (validated; resolved "
                                f"{', '.join(p['validation']['resolved']) or 'no rule-engine smells'}).")
             else:
@@ -1305,7 +1306,7 @@ def run_autonomous_modernization_pipeline(
                 engine_note = f"Engine: rule-based modernizer (LLM proposal not used: {reason})."
 
         new_code, notes, error = _modernized_source(rel, original, llm_code)
-        if error:
+        if error or new_code is None:
             return f"Pipeline Aborted during modernization phase:\n{error} ('{file_path}')"
         if llm_code:
             notes += std_notes
@@ -1730,8 +1731,11 @@ def add_modernization_rule(
             usage = f"\nCurrently violated in {hits} indexed file(s)."
         except Exception:
             usage = ""
-        return f"Saved rule `{rule_id.strip()}` to `{path}` ({scope} standards).{usage}\n\n" + \
-            _format_standard(_standards().get(rule_id.strip()))
+        saved = f"Saved rule `{rule_id.strip()}` to `{path}` ({scope} standards).{usage}"
+        loaded = _standards().get(rule_id.strip())
+        if loaded is None:  # e.g. a rule pack the organization policy requires defines the same id
+            return saved + "\n\nNote: the rule is saved but not active; another active rule pack defines this id."
+        return saved + "\n\n" + _format_standard(loaded)
     except Exception as e:
         return f"Error adding modernization rule: {type(e).__name__}: {e}"
 
@@ -1769,7 +1773,7 @@ def install_standard_pack(name: str, scope: str = "project") -> str:
         if scope not in ("project", "user"):
             return "Error: scope must be 'project' or 'user'."
         target, error = standards.install_pack(WORKSPACE_ROOT, name.strip(), scope)
-        if error:
+        if error or target is None:
             return f"Error: {error}"
         active = _standards()
         count = sum(1 for r in active.rules if os.path.abspath(r["file"]) == os.path.abspath(target))
@@ -1874,14 +1878,15 @@ def get_codebase_overview(top_n: int = 10) -> str:
                              f"consistency {rule['consistency']:.0%}, {fix}; still used in {len(affected)} file(s)"
                              + (f", e.g. `{affected[0]}`" if affected else ""))
 
-        fan_in = Counter()
+        fan_in: Counter[str] = Counter()
         for rel in files:
             fan_in.update(index.dependencies(rel).keys())
         lines.append("\n### 🕸️ Most Depended-On Modules (changes here have the widest blast radius)")
         for rel, count in fan_in.most_common(top_n):
             lines.append(f"- `{rel}`: imported by {count} module(s)")
 
-        distribution, names = Counter(), {}
+        distribution: Counter[str] = Counter()
+        names: dict[str, str] = {}
         for rec in files.values():
             distribution.update({f["smell_id"] for f in rec["rule_findings"]})
             names.update({f["smell_id"]: f.get("name", "") for f in rec["rule_findings"]})

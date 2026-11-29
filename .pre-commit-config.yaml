@@ -1,0 +1,34 @@
+# The checks CI runs, on your machine before each commit (see CONTRIBUTING.md):
+#   pip install -r .github/ci/requirements-uv.txt pre-commit && uv sync && pre-commit install
+# Hook repositories are pinned to commit SHAs; `pre-commit autoupdate --freeze` updates them.
+# Keep the ruff version in step with .github/ci/requirements-lint.txt.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 9026c9127e153371d7a78dfcb0c45ae2046a3d10  # frozen: v0.17.6
+    hooks:
+      - id: ruff-check
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c  # frozen: v6.0.0
+    hooks:
+      - id: check-yaml
+      - id: check-toml
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-added-large-files
+        args: ["--maxkb=2048"]  # the bundled GNN checkpoint is about 1.1 MB
+
+  - repo: local
+    hooks:
+      - id: uv-lock-check
+        name: uv.lock is up to date with pyproject.toml
+        entry: uv lock --check
+        language: system
+        files: ^(pyproject\.toml|uv\.lock)$
+        pass_filenames: false
+      - id: mypy
+        name: mypy (configured in pyproject.toml)
+        entry: uv run --frozen mypy
+        language: system
+        types: [python]
+        pass_filenames: false

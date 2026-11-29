@@ -265,7 +265,7 @@ class HistoryLearner:
         for obs in list(self.state["observations"]):  # snapshot: a background refresh may be appending
             if obs["old"] != obs["new"]:
                 groups.setdefault((obs["kind"], obs["old"], obs["new"]), []).append(obs)
-        rules = []
+        rules: list[dict[str, Any]] = []
         for (kind, old, new), observations in groups.items():
             commits = sorted({o["commit"] for o in observations})
             removal_commits = len(self.state["removals"].get(f"{kind}:{old}", [])) or len(commits)
@@ -296,7 +296,7 @@ class HistoryLearner:
     # ------------------------------------------------------------------ detection & fixes
 
     @staticmethod
-    def _occurrences(tree: ast.Module, rule: dict[str, Any]) -> list[ast.AST]:
+    def _occurrences(tree: ast.Module, rule: dict[str, Any]) -> list[ast.Call | ast.Import | ast.ImportFrom]:
         if rule["kind"] == "call":
             return [n for n in ast.walk(tree) if isinstance(n, ast.Call) and dotted(n.func) == rule["old"]]
         return [n for n in tree.body
@@ -363,8 +363,12 @@ class HistoryLearner:
                 continue
             nodes = self._occurrences(tree, rule)
             for node in nodes:
+                if not isinstance(node, ast.Call):  # auto_fixable() only admits call renames
+                    continue
                 f = node.func
-                edits.append((offset(f.lineno, f.col_offset), offset(f.end_lineno, f.end_col_offset), rule["new"]))
+                end_line = f.lineno if f.end_lineno is None else f.end_lineno  # always set for parsed code
+                end_col = f.col_offset if f.end_col_offset is None else f.end_col_offset
+                edits.append((offset(f.lineno, f.col_offset), offset(end_line, end_col), rule["new"]))
             if nodes:
                 notes.append(f"Applied learned fix {rule['id']}: `{rule['old']}` -> `{rule['new']}` "
                              f"({len(nodes)}x; seen in {rule['support']} past commits, e.g. "

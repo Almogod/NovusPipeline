@@ -33,9 +33,12 @@ order. Tick items off as they land and link the pull request.
 
 ## 3. Code quality gates
 
-- [ ] Coverage measurement in CI with a minimum threshold
-- [ ] Type checking (mypy or pyright) in CI
-- [ ] `pre-commit` configuration (ruff, type checker)
+- [x] Coverage measured in CI (`locked` job) with a minimum (`fail_under = 68`, from 69.2%);
+      raise it as tests are added (item 5)
+- [x] mypy in CI for the linux, win32 and darwin code paths (`check_untyped_defs`); fixed the
+      118 errors it reported, including two real bugs
+- [x] `pre-commit` configuration (ruff, mypy, `uv lock --check`, file checks)
+- [ ] Tighten mypy towards `strict` module by module (`disallow_untyped_defs` first)
 - [ ] Split `server.py` (about 2,100 lines) into modules by tool area
 
 ## 4. Operating as a shared service
