@@ -77,9 +77,15 @@ order. Tick items off as they land and link the pull request.
 
 ## 6. AI/ML governance
 
-- [ ] Model card for `models/smell_gnn.pt`: training data, metrics, limitations, intended use
-- [ ] Statement on what the local LLM sees, model sources and licences, and how to use
-      another model
+- [x] Model card for `models/smell_gnn.pt` (`models/MODEL_CARD.md`, shipped with the model): identity and
+      SHA-256, intended use, training data, per-label metrics with the real-code evidence behind them,
+      limitations; `tests/test_model_card.py` fails when the checkpoint changes and the card does not
+- [x] `docs/ai.md`: what the GNN and the local LLM see, what leaves the machine, the gates LLM output
+      must pass, models and licences, how to use another model
+- [x] Policy `llm_models` allowlist and `NOVUS_LLM_REVISION` pinning; Hugging Face telemetry off
+- [x] Training records provenance (packages with versions and licences, interpreter, libraries)
+- [ ] Retrain the GNN to record provenance for the shipped checkpoint, and add real-code examples of
+      `PY-SMELL-002`, `-004` and `-005` (legacy corpora) so their accuracy is measured, not assumed
 
 ## 7. Project governance
 

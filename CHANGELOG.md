@@ -51,6 +51,13 @@ All notable changes to this project are documented here. The format follows
   `Verification:` line saying how many tests ran, or that none did.
 
 ### Added
+- **AI governance**: a model card for the bundled GNN (`models/MODEL_CARD.md`: training data, metrics per
+  label including which labels lack real-code evidence, limitations, intended use), kept in sync with the
+  checkpoint by a test; `docs/ai.md` on what the GNN and the local LLM see, licences, and how to use another
+  model; the policy setting `llm_models` (an allowlist of base models, optionally pinned to a revision, checked
+  before the worker starts and by the worker); `NOVUS_LLM_REVISION` to pin the model download; Hugging Face
+  telemetry disabled; `get_gnn_model_status` reports the checkpoint's SHA-256. New GNN checkpoints record
+  their provenance (interpreter, libraries, and every training package with version and licence).
 - **Shared-server operations**: Prometheus metrics at `/metrics` (tool calls, latency, denials, sandbox
   runs and timeouts, token reloads), served only when `NOVUS_METRICS_TOKEN` is set and only with that
   bearer token; `/readyz` (policy, workspace, audit log, tokens file, guideline store) and `/livez`

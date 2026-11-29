@@ -23,6 +23,8 @@ def get_gnn_model_status() -> str:
             "## GNN Structural Smell Classifier Status\n",
             f"- **Checkpoint Path**: `{status['checkpoint_path']}`",
             f"- **Checkpoint Trained**: {status['checkpoint_exists']}",
+            f"- **Checkpoint SHA-256**: `{status.get('checkpoint_sha256') or 'n/a'}`",
+            f"- **Model Card**: `{status.get('model_card') or 'none'}` (training data, metrics, limitations)",
             f"- **Torch Available**: {status['torch_available']}",
             f"- **Supported Labels**: {', '.join(status['labels'])}",
         ]
@@ -39,6 +41,12 @@ def get_gnn_model_status() -> str:
                          f"(exact match {test.get('exact_match', 'n/a')})")
             for label, f1 in test.get("per_label_f1", {}).items():
                 lines.append(f"  - `{label}`: F1 {f1}, threshold {thresholds.get(label, 0.5)}")
+            real = meta.get("test_real", {})
+            if real:
+                unmeasured = [label for label, n in real.get("support", {}).items() if not n]
+                lines.append(f"- **Real-code Test Macro-F1** (held-out stdlib files): {real.get('macro_f1', 'n/a')}"
+                             + (f"; no real-code examples of {', '.join(f'`{u}`' for u in unmeasured)}, so their "
+                                "real-world accuracy is unmeasured" if unmeasured else ""))
         return "\n".join(lines)
     except Exception as e:
         return f"Error getting GNN model status: {e!s}"

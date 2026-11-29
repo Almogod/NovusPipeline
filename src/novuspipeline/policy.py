@@ -15,6 +15,8 @@ Sources, merged so that the most restrictive value wins:
     allow_untested          = false    # the pipeline never commits a file no test ran against
     allow_llm               = false    # no local LLM proposals
     llm_offline             = true     # the LLM never downloads models
+    llm_models              = ["unsloth/Qwen3.5-2B@<commit>"]  # the only base models (optionally at
+                                       # an exact revision) the local LLM may load; [] allows none
     require_docker_sandbox  = true     # tests only run in a no-network container
     required_packs          = ["baseline", "secure-defaults", "/etc/acme/payments.toml"]
     branch_prefix           = "novus/" # commits only go to branches with this prefix
@@ -50,12 +52,29 @@ class Policy:
     allow_untested: bool = True
     allow_llm: bool = True
     llm_offline: bool = False
+    llm_models: tuple[str, ...] = ()
     require_docker_sandbox: bool = False
     required_packs: tuple[str, ...] = ()
     branch_prefix: str = ""
     audit_log: str = ""
     require_auth: bool = False
     _set: frozenset[str] = field(default=frozenset(), repr=False, compare=False)
+
+    def model_denial(self, model: str, revision: str = "") -> str | None:
+        """Why the policy forbids the local LLM to load `model` (at `revision`), or None.
+        Entries are `name` (any revision) or `name@revision` (only that revision)."""
+        if "llm_models" not in self._set:
+            return None
+        for entry in self.llm_models:
+            name, _, pinned = entry.partition("@")
+            if name == model and (not pinned or pinned == revision):
+                return None
+        if not self.llm_models:
+            return "organization policy allows no local LLM model (`llm_models = []`)."
+        wanted = f"`{model}`" + (f" at revision `{revision}`" if revision else " (no revision pinned)")
+        return (f"organization policy does not allow loading {wanted}; allowed: "
+                + ", ".join(f"`{m}`" for m in self.llm_models) + ". Set NOVUS_LLM_BASE_MODEL and "
+                "NOVUS_LLM_REVISION to an allowed model.")
 
     def tool_denial(self, name: str, kind: str) -> str | None:
         """Why the policy forbids calling tool `name` (annotated `kind`), or None."""
@@ -76,7 +95,7 @@ class Policy:
         lines = ["Organization policy: " + ", ".join(f"`{s}`" for s in self.sources)]
         for key, (_, default) in _FIELDS.items():
             value = getattr(self, key)
-            if value != default:
+            if value != default or (key == "llm_models" and key in self._set):
                 shown = sorted(value) if isinstance(value, frozenset | tuple) else value
                 lines.append(f"  {key} = {shown!r}")
         if len(lines) == 1:
@@ -91,6 +110,7 @@ _FIELDS: dict[str, tuple[type, object]] = {
     "allow_untested": (bool, True),
     "allow_llm": (bool, True),
     "llm_offline": (bool, False),
+    "llm_models": (list, ()),
     "require_docker_sandbox": (bool, False),
     "required_packs": (list, ()),
     "branch_prefix": (str, ""),
@@ -122,6 +142,8 @@ def _parse(path: str) -> Policy:
         values[key] = raw
     if "disabled_tools" in values:
         values["disabled_tools"] = frozenset(values["disabled_tools"])
+    if "llm_models" in values:
+        values["llm_models"] = tuple(values["llm_models"])
     if "required_packs" in values:
         values["required_packs"] = tuple(values["required_packs"])
         _check_packs(path, values["required_packs"])
@@ -159,6 +181,8 @@ def _merge(strict: Policy, extra: Policy) -> Policy:
             return a | b
         if key == "required_packs":
             return a + tuple(p for p in b if p not in a)
+        if key == "llm_models":  # allowlists: only models both allow
+            return tuple(m for m in a if m in b)
         return a  # strings: the system policy's value stands
     merged = {key: pick(key) for key in _FIELDS}
     return replace(strict, sources=strict.sources + extra.sources, _set=strict._set | extra._set, **merged)
