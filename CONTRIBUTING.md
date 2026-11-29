@@ -17,7 +17,19 @@ python -m unittest discover -s tests -v    # git and file tests run in throwaway
 python -m build && twine check dist/*
 ```
 
-All three must pass before merging. Tests must not touch this repository, the
+All three must pass before merging.
+
+## Dependencies
+
+`uv.lock` pins every dependency, with hashes, for the container image and the `locked` CI job;
+the package itself keeps the version ranges in `pyproject.toml`. After changing dependencies in
+`pyproject.toml`, regenerate the lock with the uv version in `.github/ci/requirements-uv.txt`
+and commit both files (CI fails when they disagree):
+
+```shell
+pip install -r .github/ci/requirements-uv.txt
+uv lock
+``` Tests must not touch this repository, the
 user's data directory or the network; use `WorkspaceTestCase` in
 `tests/test_server.py` for anything that needs a workspace.
 

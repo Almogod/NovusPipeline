@@ -40,6 +40,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - Python 3.14 support (tested in CI on Linux, Windows and macOS).
+- Supply chain: `uv.lock` pins every dependency with hashes; the container image installs exactly
+  that set on digest-pinned base images, applies Debian security updates and upgrades the base
+  image's pip (whose vendored urllib3 and msgpack had advisories). CI checks the lock is current,
+  runs the tests against it, audits it, scans the image with Trivy, and runs weekly. OpenSSF
+  Scorecard publishes a supply-chain score.
 - Built-in `baseline` security pack, active with no configuration: it blocks commits of files containing
   `verify=False` (S501), binding all interfaces (S104) and `raise` inside `except` without a cause (B904).
   Install a copy with `install_standard_pack baseline` to edit it, set `NOVUS_BASELINE=0` to turn it off, or

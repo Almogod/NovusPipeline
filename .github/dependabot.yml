@@ -4,11 +4,17 @@ updates:
     directory: /
     schedule:
       interval: monthly
-  - package-ecosystem: pip
+  # pyproject.toml and uv.lock (the locked set the container image ships).
+  - package-ecosystem: uv
     directory: /
     schedule:
       interval: monthly
-  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom).
+  # Pinned pip for the container image.
+  - package-ecosystem: pip
+    directory: /docker
+    schedule:
+      interval: monthly
+  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom, uv).
   - package-ecosystem: pip
     directory: /.github/ci
     schedule:
@@ -16,7 +22,13 @@ updates:
     groups:
       ci-tools:
         patterns: ["*"]
+  # Base images in the Dockerfile (pinned by digest).
   - package-ecosystem: docker
     directory: /
+    schedule:
+      interval: monthly
+  # The Trivy scanner image used by CI.
+  - package-ecosystem: docker
+    directory: /.github/ci/trivy
     schedule:
       interval: monthly

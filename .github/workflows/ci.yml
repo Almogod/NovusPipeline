@@ -4,6 +4,11 @@ on:
   push:
     branches: [main]
   pull_request:
+  # Weekly: catches new advisories in the container and dependencies, and upstream breakage in
+  # the unlocked test matrix, between code changes.
+  schedule:
+    - cron: "41 5 * * 2"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -45,6 +50,22 @@ jobs:
       - name: Run tests
         run: python -m unittest discover -s tests -v
 
+  locked:
+    # The exact dependency set in uv.lock, which the container image ships. The matrix above
+    # resolves fresh, like `pip install novuspipeline` does for users.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - run: pip install -r .github/ci/requirements-uv.txt
+      - name: uv.lock is up to date with pyproject.toml
+        run: uv lock --check
+      - run: uv sync --frozen --no-dev
+      - name: Run tests against the locked dependencies (core install, no torch)
+        run: uv run --frozen --no-dev python -m unittest discover -s tests -v
+
   build:
     runs-on: ubuntu-latest
     steps:
@@ -73,7 +94,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - run: pip install -r .github/ci/requirements-audit.txt
+      - run: pip install -r .github/ci/requirements-audit.txt -r .github/ci/requirements-uv.txt
       - run: pip install .
       # Ignored advisories have no fixed release and are unreachable here; each is justified in
       # SECURITY.md ("Dependency advisories") and its precondition is guarded by tests/test_dependency_exposure.py.
@@ -86,12 +107,28 @@ jobs:
           --ignore-vuln PYSEC-2026-3813 --ignore-vuln GHSA-2wm9-hf6c-p5cr
           --ignore-vuln PYSEC-2026-3814 --ignore-vuln GHSA-36p7-vc44-83pf
           --ignore-vuln PYSEC-2026-3815 --ignore-vuln GHSA-xph7-9rjv-w5fr
+      - name: Audit the locked dependencies (what the container image ships)
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file locked.txt
+          pip-audit --progress-spinner off --disable-pip --require-hashes -r locked.txt \
+            --ignore-vuln PYSEC-2026-311  --ignore-vuln GHSA-f4j7-r4q5-qw2c \
+            --ignore-vuln PYSEC-2026-3813 --ignore-vuln GHSA-2wm9-hf6c-p5cr \
+            --ignore-vuln PYSEC-2026-3814 --ignore-vuln GHSA-36p7-vc44-83pf \
+            --ignore-vuln PYSEC-2026-3815 --ignore-vuln GHSA-xph7-9rjv-w5fr
 
   container:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: docker build -t novuspipeline:ci .
+      - name: Scan the image for fixable HIGH and CRITICAL vulnerabilities (Trivy)
+        # OS packages and Python packages; justified exceptions are in .trivyignore.yaml.
+        run: |
+          docker build -q -t trivy:ci .github/ci/trivy
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            -v "$PWD/.trivyignore.yaml:/trivyignore.yaml:ro" trivy:ci \
+            image --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed \
+            --ignorefile /trivyignore.yaml --exit-code 1 --no-progress novuspipeline:ci
       - name: Refuses to serve without authentication
         run: |
           if docker run --rm novuspipeline:ci; then
