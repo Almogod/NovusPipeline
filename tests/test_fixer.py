@@ -8,7 +8,7 @@ from unittest import mock
 
 import git
 
-from novuspipeline import cli, fixer, interactive, server
+from novuspipeline import app, cli, fixer, interactive, server
 from test_server import WorkspaceTestCase  # also applies the test environment settings
 
 NET = "import urllib2\n\ndef fetch(u):\n    return urllib2.urlopen(u).read()\n"
@@ -68,7 +68,7 @@ class TestEntryPoint(unittest.TestCase):
         with mock.patch.object(cli, "_in_terminal", return_value=False), \
                 mock.patch.object(interactive, "run") as run, \
                 mock.patch.object(server, "run_server") as serve, \
-                mock.patch.object(server, "WORKSPACE_ROOT", os.getcwd()):
+                mock.patch.object(app, "WORKSPACE_ROOT", os.getcwd()):
             cli.main(["--workspace", os.getcwd()])
         serve.assert_called_once_with("stdio", "127.0.0.1", 8000, False)
         run.assert_not_called()
@@ -77,7 +77,7 @@ class TestEntryPoint(unittest.TestCase):
         with mock.patch.object(cli, "_in_terminal", return_value=True), \
                 mock.patch.object(interactive, "run") as run, \
                 mock.patch.object(server, "run_server") as serve, \
-                mock.patch.object(server, "WORKSPACE_ROOT", os.getcwd()):
+                mock.patch.object(app, "WORKSPACE_ROOT", os.getcwd()):
             cli.main(["--transport", "http"])
         serve.assert_called_once()
         run.assert_not_called()
@@ -155,7 +155,7 @@ class TestNotARepository(unittest.TestCase):
         self.root = os.path.realpath(tmp.name)
         with open(os.path.join(self.root, "m.py"), "w", encoding="utf-8") as f:
             f.write(MATHS)
-        patcher = mock.patch.object(server, "WORKSPACE_ROOT", self.root)
+        patcher = mock.patch.object(app, "WORKSPACE_ROOT", self.root)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -176,6 +176,14 @@ class TestNotARepository(unittest.TestCase):
         repo = git.Repo(self.root)
         self.assertTrue(repo.head.is_valid())
         self.assertIn("m.py", repo.git.ls_files())
+
+    def test_bare_repository_is_refused_clearly(self):
+        bare = os.path.join(self.root, "bare.git")
+        git.Repo.init(bare, bare=True)
+        result = fixer.preflight(bare)  # used to raise: a bare repository has no working tree
+        self.assertFalse(result.ok)
+        self.assertIn("bare git repository", result.problem)
+        self.assertFalse(result.can_initialize)
 
 
 if __name__ == "__main__":

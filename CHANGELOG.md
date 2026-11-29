@@ -27,10 +27,18 @@ All notable changes to this project are documented here. The format follows
   smoke test. `docs/enterprise.md` is the deployment guide.
 
 ### Changed (organizations)
+- **The tokens file is reloaded when it changes**: new, revoked and expired tokens apply within a few
+  seconds, without a restart. A file that becomes invalid disables its tokens until it is fixed.
+- The container image creates `/home/novus/.local/share` and `/var/log/novuspipeline` owned by the
+  server's user, so volumes mounted there are writable without running as root.
 - **The HTTP transport refuses to serve a non-loopback address without authentication** (it used to warn).
   Configure authentication, or pass `--allow-unauthenticated` when a gateway in front authenticates.
 
 ### Changed
+- `server.py` is split into `app.py` (the shared MCP application, governance and settings) and
+  `novuspipeline.tools` (tools by area); the MCP tools, their schemas and behavior are unchanged, and
+  `novuspipeline.server` still exports every tool. Scripts that set `server.WORKSPACE_ROOT` or
+  `server.TEST_TIMEOUT_SECONDS` must set them on `novuspipeline.app` instead.
 - **The guideline store is a local SQLite file** (`guidelines.sqlite3` in the data directory) instead of
   ChromaDB, with the same offline TF-IDF embeddings, rankings and RAG tools. A core install drops from
   121 packages (434 MB) to 67 (82 MB). On first use after upgrading, guidelines in the 0.1.x ChromaDB
@@ -43,7 +51,14 @@ All notable changes to this project are documented here. The format follows
   `Verification:` line saying how many tests ran, or that none did.
 
 ### Added
+- **Shared-server operations**: Prometheus metrics at `/metrics` (tool calls, latency, denials, sandbox
+  runs and timeouts, token reloads), served only when `NOVUS_METRICS_TOKEN` is set and only with that
+  bearer token; `/readyz` (policy, workspace, audit log, tokens file, guideline store) and `/livez`
+  probes next to `/healthz`; and reference deployments in `deploy/` (Docker Compose with nginx, and
+  Kubernetes manifests) with TLS, rate and request-size limits, hardened containers and no egress.
 - Python 3.14 support (tested in CI on Linux, Windows and macOS).
+- Quality gates in CI: mypy (for Linux, Windows and macOS code paths), a minimum test coverage, and a
+  pre-commit configuration that runs the same checks locally.
 - Supply chain: `uv.lock` pins every dependency with hashes; the container image installs exactly
   that set on digest-pinned base images, applies Debian security updates and upgrades the base
   image's pip (whose vendored urllib3 and msgpack had advisories). CI checks the lock is current,
@@ -63,6 +78,15 @@ All notable changes to this project are documented here. The format follows
   `guidelines`, `history`, `index`, `gnn`, `similar`, `status`, backed by the same functions as the MCP
   tools. Launched by an MCP client (no terminal), `novuspipeline` still starts the MCP server.
 - `.novus_index/` contains its own `.gitignore`, so it no longer shows up in `git status`.
+
+### Fixed
+- A bare git repository is refused with a clear message; the pipeline used to report it as
+  "no commits yet" and offer to initialize git in it.
+- `add_modernization_rule` no longer reports an error for a rule it saved but that another active
+  pack (for example one the organization policy requires) overrides; it says so instead.
+- Found by the new type check, and harmless so far, but fixed so they cannot become bugs: a modernizer
+  variable reused for the organization policy and the rule packs in the same function, and the local
+  LLM worker's pipes used without checking that the worker started.
 
 ### Security
 - **ChromaDB is no longer a dependency.** Its unfixed CVE-2026-45829, -45830, -45831 and -45833 (in

@@ -144,10 +144,10 @@ def mask_script_literals(code: str) -> str | None:
             blank(i + 1, j)
             i, prev, prev_word = j + 1, c, ""
         elif c == "`":
-            j = template(i + 1)
-            if j is None:
+            end = template(i + 1)
+            if end is None:
                 return None
-            i, prev, prev_word = j, "`", ""
+            i, prev, prev_word = end, "`", ""
         elif c == "/" and (not prev or prev in _REGEX_PRECEDERS or prev_word in _REGEX_KEYWORDS):
             j, in_class = i + 1, False
             while j < n and code[j] != "\n" and (in_class or code[j] != "/"):
@@ -174,10 +174,10 @@ def mask_script_literals(code: str) -> str | None:
             elif c == "}":
                 if open_templates and open_templates[-1] == braces:
                     open_templates.pop()
-                    j = template(i + 1)
-                    if j is None:
+                    end = template(i + 1)
+                    if end is None:
                         return None
-                    i, prev, prev_word = j, "`", ""
+                    i, prev, prev_word = end, "`", ""
                     continue
                 braces -= 1
             i, prev, prev_word = i + 1, c, ""
@@ -194,7 +194,7 @@ def _sub_outside_literals(pattern: str, repl, code: str, flags: int = re.MULTILI
     return code, len(matches)
 
 
-def _parse(code: str) -> ast.AST | None:
+def _parse(code: str) -> ast.Module | None:
     try:
         return ast.parse(code)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
@@ -239,7 +239,7 @@ def missing_names(new_code: str, required: list[str]) -> list[str]:
 # Smell detection
 # ---------------------------------------------------------------------------
 
-def _missing_type_hints(node: ast.AST) -> bool:
+def _missing_type_hints(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
     """True if a def lacks a return annotation or any parameter annotation (self/cls exempt)."""
     if node.returns is None:
         return True
@@ -435,7 +435,7 @@ def _ensure_import(code: str, statement: str) -> str:
                 and isinstance(node.value.value, str)
             is_future = isinstance(node, ast.ImportFrom) and node.module == "__future__"
             if is_docstring or is_future:
-                insert_after = node.end_lineno
+                insert_after = node.end_lineno or insert_after
             else:
                 break
     lines = code.split("\n")

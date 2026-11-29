@@ -1,0 +1,22 @@
+# The repository the server works on. Populate it once with a clone (for example with a
+# one-off Job running `git clone`), then the server commits migration branches into it.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: novus-workspace
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi
+---
+# Guideline store, local models and the audit log.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: novus-data
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 5Gi

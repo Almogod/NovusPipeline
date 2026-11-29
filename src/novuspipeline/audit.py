@@ -26,6 +26,7 @@ import hashlib
 import json
 import os
 import socket
+import sys
 import threading
 import uuid
 from dataclasses import dataclass
@@ -87,7 +88,7 @@ def _first_line(text: str, limit: int = 300) -> str:
 
 # ------------------------------------------------------------------ locked append
 
-if os.name == "nt":
+if sys.platform == "win32":
     import msvcrt
 
     def _lock(f) -> None:

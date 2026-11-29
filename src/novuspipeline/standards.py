@@ -260,11 +260,12 @@ class Standards:
         if tree is not None and rule["imports"]:
             banned = set(rule["imports"])
             for node in ast.walk(tree):
-                names = []
                 if isinstance(node, ast.Import):
                     names = [a.name for a in node.names]
                 elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                     names = [node.module]
+                else:
+                    continue
                 if any(n in banned or any(n.startswith(b + ".") for b in banned) for n in names):
                     hits.append((node.lineno, node))
         if rule["pattern"]:
@@ -394,10 +395,10 @@ def _ensure_import(code: str, tree: ast.Module, module: str) -> str:
         return code
     after = 0
     for i, node in enumerate(tree.body):
-        is_docstring = i == 0 and isinstance(node, ast.Expr) and isinstance(getattr(node, "value", None), ast.Constant) \
+        is_docstring = i == 0 and isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant) \
             and isinstance(node.value.value, str)
         if is_docstring or isinstance(node, (ast.Import, ast.ImportFrom)):
-            after = node.end_lineno
+            after = node.end_lineno or after
         else:
             break
     lines = code.split("\n")
@@ -522,7 +523,7 @@ def upsert_rule(workspace: str, raw: dict[str, Any], scope: str = "project") -> 
     owner = Standards(workspace).get(rule["id"])
     if owner is not None and os.path.abspath(owner["file"]) != os.path.abspath(path):
         return None, [f"`{rule['id']}` is defined in `{owner['file']}`; edit that file, or pick another id"]
-    data = _read_toml(path) if os.path.exists(path) else {"pack": {"name": f"{scope}-custom",
+    data: dict[str, Any] = _read_toml(path) if os.path.exists(path) else {"pack": {"name": f"{scope}-custom",
                                                                   "description": f"Rules added via MCP ({scope})"}}
     stored = {k: rule[k] for k in ("id", "title", "severity", "enforce", "category", *_LIST_FIELDS,
                                    "pattern", "require_keyword", "replace_call", "replace_import", "add_keyword",

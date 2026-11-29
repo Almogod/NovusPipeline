@@ -33,6 +33,7 @@ import os
 import threading
 import tomllib
 from dataclasses import dataclass, field, replace
+from typing import Any
 
 ENV_POLICY_FILE = "NOVUS_POLICY_FILE"
 
@@ -112,10 +113,10 @@ def _parse(path: str) -> Policy:
     unknown = sorted(set(data) - set(_FIELDS))
     if unknown:
         raise PolicyError(f"organization policy `{path}` has unknown setting(s): {', '.join(unknown)}")
-    values: dict[str, object] = {}
+    values: dict[str, Any] = {}
     for key, raw in data.items():
         kind, _ = _FIELDS[key]
-        if not isinstance(raw, kind) or (kind is list and not all(isinstance(v, str) for v in raw)):
+        if not isinstance(raw, kind) or (isinstance(raw, list) and not all(isinstance(v, str) for v in raw)):
             expected = "a list of strings" if kind is list else kind.__name__
             raise PolicyError(f"organization policy `{path}`: `{key}` must be {expected}")
         values[key] = raw

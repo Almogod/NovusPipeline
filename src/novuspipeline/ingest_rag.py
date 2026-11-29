@@ -26,7 +26,7 @@ from array import array
 from collections import Counter
 from collections.abc import Sequence
 from contextlib import closing
-from typing import Any
+from typing import Any, Literal, overload
 
 
 def data_dir() -> str:
@@ -519,12 +519,37 @@ def _create_store(path: str) -> GuidelineCollection:
 _STORE_LOCK = threading.Lock()
 
 
+def store_usable() -> bool:
+    """Whether the guideline store can be read (or, before first use, created). Read-only check."""
+    if os.path.exists(STORE_PATH):
+        try:
+            uri = pathlib.Path(os.path.abspath(STORE_PATH)).as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=5)) as con:
+                con.execute("SELECT COUNT(*) FROM guidelines").fetchone()
+            return True
+        except sqlite3.Error:
+            return False
+    parent = os.path.dirname(os.path.abspath(STORE_PATH))
+    while not os.path.isdir(parent):
+        up = os.path.dirname(parent)
+        if up == parent:
+            return False
+        parent = up
+    return os.access(parent, os.W_OK)
+
+
 def _collection_metadata() -> dict:
     return {
         "description": "NovusPipeline Enterprise Modernization Guidelines",
         "embedding_dim": str(EMBEDDING_DIM),
         "embedding_version": EMBEDDING_VERSION,
     }
+
+
+@overload
+def get_collection(create: Literal[True]) -> GuidelineCollection: ...
+@overload
+def get_collection(create: bool = False) -> GuidelineCollection | None: ...
 
 
 def get_collection(create: bool = False) -> GuidelineCollection | None:
@@ -552,7 +577,7 @@ def ensure_seeded() -> GuidelineCollection:
     collection = get_collection()
     if collection is None or collection.count() == 0:
         seed_rag_database(reset=False)
-        collection = get_collection()
+        collection = get_collection(create=True)
     return collection
 
 
@@ -593,7 +618,7 @@ def similarity_from_distance(distance: float) -> float:
 
 def verify_retrieval(query: str = "async python blocking io", n: int = 3) -> None:
     """Quick sanity check - query the freshly seeded collection."""
-    col = get_collection()
+    col = ensure_seeded()
     results = col.query(query_texts=[query], n_results=n, include=["documents", "metadatas", "distances"])
     _safe_print(f"\n[NovusPipeline RAG] Retrieval check (query='{query}'):")
     for i, (doc, meta, dist) in enumerate(zip(

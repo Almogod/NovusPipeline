@@ -14,7 +14,7 @@ from . import __version__, fixer
 def _enable_ansi() -> bool:
     if os.environ.get("NO_COLOR") or not sys.stdout.isatty():
         return False
-    if os.name == "nt":  # legacy consoles need virtual-terminal processing switched on
+    if sys.platform == "win32":  # legacy consoles need virtual-terminal processing switched on
         try:
             import ctypes
             kernel32 = ctypes.windll.kernel32
@@ -152,7 +152,7 @@ def _run(out: _Out, srv, path, interactive, branch, test_command, use_llm, merge
     if not os.path.isdir(root):
         out.line(out.red(f"'{root}' is not a folder."))
         return 2
-    srv.WORKSPACE_ROOT = root
+    srv.app.WORKSPACE_ROOT = root  # the run-time settings live in novuspipeline.app
     out.line(f"Project: {out.bold(root)}")
 
     # 1. git: fixes are commits on a branch

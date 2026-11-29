@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: novuspipeline
+spec:
+  selector:
+    app.kubernetes.io/name: novuspipeline
+  ports:
+    - name: http
+      port: 8000
+      targetPort: http

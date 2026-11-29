@@ -236,10 +236,11 @@ def _use_utf8_output() -> None:
 
 
 def _set_workspace(server, workspace: str | None, parser: argparse.ArgumentParser) -> None:
+    settings = server.app  # the run-time settings live in novuspipeline.app
     if workspace:
-        server.WORKSPACE_ROOT = os.path.abspath(workspace)
-    if not os.path.isdir(server.WORKSPACE_ROOT):
-        parser.error(f"workspace '{server.WORKSPACE_ROOT}' is not a directory")
+        settings.WORKSPACE_ROOT = os.path.abspath(workspace)
+    if not os.path.isdir(settings.WORKSPACE_ROOT):
+        parser.error(f"workspace '{settings.WORKSPACE_ROOT}' is not a directory")
 
 
 def _exit_code(command: str, result: str) -> int:
@@ -276,7 +277,7 @@ def _token_create(args: argparse.Namespace) -> int:
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(("" if new else "\n") + entry + "\n")
-        print(f"Added `{args.name}` ({args.role}) to {path}. The server picks it up on restart.", file=sys.stderr)
+        print(f"Added `{args.name}` ({args.role}) to {path}. A running server picks it up within a few seconds.", file=sys.stderr)
     else:
         print("Add this entry to the file NOVUS_AUTH_TOKENS_FILE points to:\n", file=sys.stderr)
         print(entry)
@@ -339,7 +340,7 @@ def main(argv: list[str] | None = None) -> int:
         return _audit_verify(args.path)
     guided = args.command == "start" or (args.command is None and args.transport == "stdio" and _in_terminal())
 
-    from . import server  # heavy: FastMCP, ChromaDB
+    from . import server  # heavy: FastMCP
 
     if guided or args.command == "fix":
         from . import interactive

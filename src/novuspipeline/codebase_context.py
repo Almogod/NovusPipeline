@@ -82,7 +82,7 @@ def _functions(tree: ast.Module, code: str) -> list[dict[str, Any]]:
     """Top-level functions and methods of top-level classes, with standalone source and shape."""
     out = []
 
-    def add(node: ast.AST, qualname: str) -> None:
+    def add(node: ast.FunctionDef | ast.AsyncFunctionDef, qualname: str) -> None:
         segment = ast.get_source_segment(code, node, padded=True)
         if segment:
             shape, size = function_shape(node)

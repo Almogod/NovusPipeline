@@ -1,0 +1,32 @@
+# TLS, rate and size limits at the ingress (ingress-nginx annotations; adapt for others).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: novuspipeline
+  annotations:
+    nginx.ingress.kubernetes.io/proxy-body-size: "16m"
+    nginx.ingress.kubernetes.io/limit-rps: "10"
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: "4"
+    nginx.ingress.kubernetes.io/limit-connections: "20"
+    # Streamed (SSE) responses and the pipeline's 1-hour timeout.
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "3700"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "3700"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    # Prometheus scrapes the Service directly. /metrics is also reachable through this Ingress,
+    # but only with NOVUS_METRICS_TOKEN; restrict it further at your ingress if required.
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [novus-billing.example.com]
+      secretName: novus-billing-tls
+  rules:
+    - host: novus-billing.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: novuspipeline
+                port: {name: http}

@@ -31,6 +31,7 @@ import sysconfig
 import time
 from collections.abc import Callable
 from dataclasses import asdict, replace
+from typing import Any
 
 from .code_graph import build_graph_from_code
 from .gnn_model import SMELL_LABELS, GNNConfig, build_model, graph_dict_to_pyg_data, save_checkpoint
@@ -257,7 +258,7 @@ def real_code_corpus(root: str, num_samples: int, seed: int, max_nodes: int = 25
     Each returned sample carries its source file as a third element so callers
     can split train/test by file rather than by chunk.
     """
-    paths = []
+    paths: list[str] = []
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d not in exclude_dirs and not d.startswith("."))
         paths.extend(os.path.join(dirpath, f) for f in sorted(filenames) if f.endswith(".py"))
@@ -411,7 +412,8 @@ def evaluate_split(probs, targets, thresholds: dict[str, float]) -> dict[str, ob
         fp_rate[label] = round(float((preds[:, i] * (1 - targets[:, i])).sum()) / negatives, 4) if negatives else 0.0
     supported = [f1 for f1 in per_label.values() if f1 is not None]
     # With a handful of positives a label's F1 is a coin flip; selection should ignore it.
-    reliable = [per_label[label] for label in SMELL_LABELS if support[label] >= MIN_SUPPORT_FOR_SELECTION]
+    reliable = [f1 for label in SMELL_LABELS
+                if support[label] >= MIN_SUPPORT_FOR_SELECTION and (f1 := per_label[label]) is not None]
     return {
         "macro_f1": round(sum(supported) / len(supported), 4) if supported else None,
         "reliable_macro_f1": round(sum(reliable) / len(reliable), 4) if reliable else None,
@@ -538,7 +540,7 @@ def _train_member(config: GNNConfig, seed: int, datasets: dict[str, list], devic
 def run_training(config: GNNConfig, seed: int, num_samples: int = 2000, real_samples: int = 2000,
                  max_epochs: int = 80, patience: int = 10, save: bool = True, verbose: bool = True,
                  datasets: dict[str, list] | None = None, ensemble: int = 1, lr: float = 2e-3,
-                 device: str = "auto", package_chunks: int = 25) -> dict[str, object]:
+                 device: str = "auto", package_chunks: int = 25) -> dict[str, Any]:
     """
     Trains `ensemble` models (seeds seed..seed+ensemble-1) on the same data; thresholds are
     calibrated on the ensemble's averaged validation probabilities. Returns metrics for every
@@ -551,7 +553,8 @@ def run_training(config: GNNConfig, seed: int, num_samples: int = 2000, real_sam
     datasets = datasets or build_datasets(seed, num_samples, real_samples, package_chunks)
     log(f"[NovusPipeline GNN] device {device}; " + ", ".join(f"{k}={len(v)}" for k, v in datasets.items()))
 
-    members, epochs = [], []
+    members: list[Any] = []
+    epochs: list[int] = []
     for member_seed in range(seed, seed + ensemble):
         model, n_epochs = _train_member(config, member_seed, datasets, device, lr, max_epochs, patience, log)
         members.append(model)
@@ -561,7 +564,7 @@ def run_training(config: GNNConfig, seed: int, num_samples: int = 2000, real_sam
         return DataLoader(datasets[name], batch_size=64)
     val_probs, val_targets = _predict(members, loader("val"), device)
     thresholds = calibrate_thresholds(val_probs, val_targets)
-    metrics: dict[str, object] = {"seed": seed, "ensemble": ensemble, "lr": lr, "epochs_trained": epochs,
+    metrics: dict[str, Any] = {"seed": seed, "ensemble": ensemble, "lr": lr, "epochs_trained": epochs,
                                   "num_samples": num_samples, "real_samples": real_samples,
                                   "package_chunks": package_chunks, "split_sizes": {k: len(v) for k, v in datasets.items()}}
     for name in EVAL_SPLITS:

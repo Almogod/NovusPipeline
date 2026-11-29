@@ -155,13 +155,13 @@ def extract_imports(tree: ast.Module, module: str, is_package: bool
                 resolved, problem = dynamic_target(node)
                 if resolved:
                     facts.append({"module": resolved, "names": [], "line": node.lineno, "lazy": lazy, "dynamic": True})
-                else:
+                elif problem is not None:
                     unresolved.append(problem)
             elif short in _PATH_LOADERS:
                 idx = _PATH_LOADERS[short]
-                if len(node.args) > idx and isinstance(node.args[idx], ast.Constant) \
-                        and isinstance(node.args[idx].value, str):
-                    path_loads.append({"line": node.lineno, "path": node.args[idx].value})
+                path_arg = node.args[idx] if len(node.args) > idx else None
+                if isinstance(path_arg, ast.Constant) and isinstance(path_arg.value, str):
+                    path_loads.append({"line": node.lineno, "path": path_arg.value})
                 elif short == "run_path" or "spec_from_file_location" in target or "SourceFileLoader" in target:
                     unresolved.append({"line": node.lineno, "expr": ast.unparse(node)[:100], "prefix": None})
 
@@ -217,8 +217,8 @@ class _Normalize(ast.NodeTransformer):
 
     def _visit_def(self, node):
         node.name, node.returns, node.decorator_list = "_", None, []
-        if node.body and isinstance(node.body[0], ast.Expr) and isinstance(getattr(node.body[0], "value", None), ast.Constant) \
-                and isinstance(node.body[0].value.value, str):
+        first = node.body[0] if node.body else None
+        if isinstance(first, ast.Expr) and isinstance(first.value, ast.Constant) and isinstance(first.value.value, str):
             node.body = node.body[1:] or [ast.Pass()]
         self.generic_visit(node)
         return node

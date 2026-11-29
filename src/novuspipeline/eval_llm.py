@@ -154,7 +154,7 @@ def main() -> None:
         return round(sum(r[key] for r in rows if r[key] is not None) /
                      max(1, sum(r[key] is not None for r in rows)), 3)
 
-    summary = {}
+    summary: dict[str, Any] = {}
     for engine in ("adapter", "base", "rule_based"):
         rows = [c[engine] for c in results["cases"]]
         summary[engine] = {"parses": mean(rows, "parses"), "valid": mean(rows, "valid"), "resolved": mean(rows, "resolved"),

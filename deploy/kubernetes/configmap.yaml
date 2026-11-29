@@ -1,0 +1,10 @@
+# Organization policy for this server; see docs/enterprise.md, "Organization policy".
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: novus-policy
+data:
+  policy.toml: |
+    require_auth = true
+    allow_untested = false
+    branch_prefix = "novus/"

@@ -82,6 +82,10 @@ def preflight(root: str) -> Preflight:
                                     "Open that folder instead (the repository root).")
         return Preflight(False, "this folder is not a git repository. Fixes are committed on a branch, "
                                 "so the project needs git.", can_initialize=True)
+    work_tree = repo.working_tree_dir
+    if work_tree is None:
+        return Preflight(False, "this is a bare git repository (it has no working copy to fix). "
+                                "Open a clone of it instead.")
     if not repo.head.is_valid():
         return Preflight(False, "the repository has no commits yet, so there is nothing to branch from.",
                          can_initialize=True)
@@ -91,7 +95,7 @@ def preflight(root: str) -> Preflight:
         path = line[3:].strip().strip('"')
         if " -> " in path:
             path = path.split(" -> ", 1)[1]
-        dirty.add(_relative_to(root, os.path.join(repo.working_tree_dir, path)))
+        dirty.add(_relative_to(root, os.path.join(work_tree, path)))
     return Preflight(True, current_branch=branch, dirty=dirty)
 
 
@@ -147,7 +151,7 @@ def workspace_files(root: str, include_tests: bool = False) -> list[str]:
 def find_candidates(srv, files: list[str] | None = None,
                     progress: Callable[[int, int, str], None] | None = None) -> list[Candidate]:
     """Files whose automatic rewrite changes something. Computed in memory; nothing is written."""
-    root = srv.WORKSPACE_ROOT
+    root = srv.app.WORKSPACE_ROOT  # the run-time settings live in novuspipeline.app
     files = workspace_files(root) if files is None else files
     candidates = []
     for i, rel in enumerate(files, 1):

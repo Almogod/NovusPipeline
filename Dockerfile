@@ -43,6 +43,11 @@ RUN apt-get update \
  && git config --system user.name "NovusPipeline" \
  && git config --system user.email "novuspipeline@localhost"
 
+# Writable locations, owned by the server's user so that volumes mounted on them (a named
+# volume copies this ownership) work without running as root: data (guideline store, models)
+# and the audit log (NOVUS_AUDIT_LOG=/var/log/novuspipeline/audit.jsonl).
+RUN install -d -o novus -g novus -m 0750 /home/novus/.local/share /var/log/novuspipeline
+
 COPY --from=build /dist /dist
 COPY docker/requirements-pip.txt /dist/requirements-pip.txt
 # Locked, hash-checked core install; the package itself is installed without resolving anything.

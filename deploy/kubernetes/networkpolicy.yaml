@@ -1,0 +1,22 @@
+# Inbound only from the ingress controller and Prometheus; no outbound traffic at all (the
+# server needs none: model downloads are off, see "Network egress" in docs/enterprise.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: novuspipeline
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: novuspipeline
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ingress-nginx
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+      ports:
+        - port: 8000
+  egress: []
