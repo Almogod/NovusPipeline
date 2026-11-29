@@ -24,8 +24,8 @@ order. Tick items off as they land and link the pull request.
       justified exceptions in `.trivyignore.yaml`; CI also runs weekly
 - [x] OpenSSF Scorecard workflow
 - [ ] Scorecard badge in the README, once the first results are published
-- [ ] Pin GitHub Actions by commit SHA (Scorecard "Pinned-Dependencies"); Dependabot keeps
-      SHA pins current
+- [x] Pin GitHub Actions by commit SHA (Scorecard "Pinned-Dependencies"); Dependabot keeps
+      the SHA and its version comment current
 - [ ] Lock the `[gnn]`/`[llm]` extras in images built with `EXTRAS` (CPU torch comes from a
       separate index, so they are resolved at build time today)
 - [ ] Consider replacing ChromaDB with SQLite + NumPy for the small TF-IDF guideline store:
