@@ -28,9 +28,8 @@ order. Tick items off as they land and link the pull request.
       the SHA and its version comment current
 - [ ] Lock the `[gnn]`/`[llm]` extras in images built with `EXTRAS` (CPU torch comes from a
       separate index, so they are resolved at build time today)
-- [ ] Consider replacing ChromaDB with SQLite + NumPy for the small TF-IDF guideline store:
-      ChromaDB accounts for most of the install and carries unfixed advisories
-      (see SECURITY.md, "Dependency advisories")
+- [x] Replace ChromaDB with a SQLite guideline store (no new dependency; NumPy was not
+      needed): core install 434 MB → 82 MB, no ignored advisories; 0.1.x stores migrate
 
 ## 3. Code quality gates
 

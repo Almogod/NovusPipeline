@@ -58,22 +58,18 @@ permissions. Its protections, and their limits:
   against wholesale deletion.
 - **Models**: the GNN checkpoint ships in the package. The optional LLM is
   downloaded from Hugging Face on first use unless `NOVUS_LLM_OFFLINE=1` (or the
-  policy's `llm_offline`); no code is sent to any service, and ChromaDB telemetry
-  is disabled.
+  policy's `llm_offline`); no code is sent to any service. The guideline store is a
+  local SQLite file with offline embeddings.
 
 ## Dependency advisories
 
 CI audits a core install and the locked dependencies (`uv.lock`) with `pip-audit`, and scans
 the container image with Trivy, on every push and weekly. Container findings that do not apply
-are listed, with the reason, in `.trivyignore.yaml`. Advisories are ignored
+are listed, with the reason, in `.trivyignore.yaml`. Advisories would be ignored
 only when no fixed release exists and the vulnerable code cannot be reached from
-NovusPipeline; each is listed here, guarded by a test, and re-checked on upgrade.
+NovusPipeline; each would be listed here, guarded by a test, and re-checked on upgrade.
 
-| Package | Advisories | Why it does not apply |
-| --- | --- | --- |
-| chromadb 1.5.x | CVE-2026-45829 (PYSEC-2026-311, GHSA-f4j7-r4q5-qw2c), CVE-2026-45830 (PYSEC-2026-3813, GHSA-2wm9-hf6c-p5cr), CVE-2026-45831 (PYSEC-2026-3815, GHSA-xph7-9rjv-w5fr), CVE-2026-45833 (PYSEC-2026-3814, GHSA-36p7-vc44-83pf) | All four are in Chroma's own HTTP server: its collection endpoints (embedding-function config with `trust_remote_code`) and its tenant/RBAC authorization. NovusPipeline uses Chroma only as an embedded library (`PersistentClient` on a local directory), with its own offline TF-IDF embedding function, and never starts a Chroma server, opens a Chroma port, or loads Chroma embedding models. The HTTP port NovusPipeline serves is its own MCP server. `tests/test_dependency_exposure.py` fails if that changes. |
-
-Do not run `chroma run` against the NovusPipeline data directory, or expose a
-Chroma server built from this environment, until chromadb publishes a fix.
+No advisories are ignored. (Until 0.2.0, chromadb's unfixed CVE-2026-45829, -45830, -45831
+and -45833 were, as unreachable; 0.2.0 removed the dependency.)
 
 Deployment guidance for organizations is in [docs/enterprise.md](docs/enterprise.md).

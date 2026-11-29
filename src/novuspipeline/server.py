@@ -60,7 +60,7 @@ from . import (
     sandbox,
     standards,
 )
-from .ingest_rag import CHROMA_DIR, COLLECTION_NAME, ensure_seeded, get_collection
+from .ingest_rag import COLLECTION_NAME, STORE_PATH, ensure_seeded, get_collection
 from .ingest_rag import similarity_from_distance as ingest_rag_similarity
 from .modernizer import CodeModernizer, LegacySmellDetector, missing_names
 from .reporter import ModernizationReporter
@@ -450,7 +450,7 @@ def get_rag_stats() -> str:
     Returns diagnostic statistics and status overview of the local RAG vector database.
     """
     try:
-        chroma_dir = CHROMA_DIR
+        store_path = STORE_PATH
         try:
             collection = ensure_seeded()
             count = collection.count()
@@ -465,7 +465,7 @@ def get_rag_stats() -> str:
             return (
                 f"## NovusPipeline RAG Database Overview\n\n"
                 f"- **Status**: Operational\n"
-                f"- **Storage Path**: `{chroma_dir}`\n"
+                f"- **Storage Path**: `{store_path}`\n"
                 f"- **Collection Name**: `{COLLECTION_NAME}`\n"
                 f"- **Total Guidelines**: {count}\n"
                 f"- **Category Breakdown**:\n{cat_str}\n"

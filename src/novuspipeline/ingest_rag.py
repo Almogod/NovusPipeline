@@ -1,23 +1,32 @@
 """
-ingest_rag.py — NovusPipeline Phase 2+: RAG Vector Pipeline Seeder
+ingest_rag.py — the guideline store behind the RAG tools.
 
-Populates a persistent local ChromaDB database with enterprise modernization
-guidelines using an offline TF-IDF-weighted embedding function for accurate
-keyword-driven semantic retrieval without any external API calls.
+Keeps the modernization guidelines (the built-in corpus below plus any added with
+`ingest_rag_document`) in a local SQLite file, embedded with an offline TF-IDF
+function: no external service, no network calls, no extra dependencies. Retrieval
+is an exact nearest-neighbour search, which is fast at this size (hundreds to a few
+thousand documents).
+
+Stores created by NovusPipeline 0.1.x (ChromaDB) are migrated on first use.
 
 Usage:
     python -m novuspipeline.ingest_rag
 """
 
 import hashlib
+import json
 import math
 import os
+import pathlib
 import re
+import sqlite3
 import sys
+import threading
+from array import array
 from collections import Counter
-
-import chromadb
-from chromadb.api.types import Documents, EmbeddingFunction, Embeddings
+from collections.abc import Sequence
+from contextlib import closing
+from typing import Any
 
 
 def data_dir() -> str:
@@ -30,7 +39,9 @@ def data_dir() -> str:
 
 # The guideline store belongs to the tool, not to whichever codebase the server
 # is pointed at, so it lives in the user's data directory.
-CHROMA_DIR = os.path.join(data_dir(), "chroma")
+STORE_PATH = os.path.join(data_dir(), "guidelines.sqlite3")
+# Where NovusPipeline 0.1.x kept its ChromaDB store; read once, for migration.
+LEGACY_CHROMA_DIR = os.path.join(data_dir(), "chroma")
 COLLECTION_NAME = "novus_guidelines"
 EMBEDDING_DIM = 256
 # Bump whenever tokenization/weighting changes: stored vectors built with a
@@ -50,20 +61,17 @@ def stable_token_index(token: str, dim: int) -> int:
 
     Python's builtin hash() is salted per-process (PYTHONHASHSEED), which would
     silently desync the embedding space between this ingest process and any later
-    query process (server.py) against the same persistent ChromaDB collection.
+    query process (server.py) against the same persistent guideline store.
     """
     digest = hashlib.md5(token.encode("utf-8")).hexdigest()
     return int(digest, 16) % dim
 
 
-class TFIDFEmbeddingFunction(EmbeddingFunction):
+class TFIDFEmbeddingFunction:
     """
     Offline TF-IDF weighted embedding (256-dim). Zero network calls.
-    Uses log-scaled TF, corpus-level IDF, and bigram neighborhood spreading.
+    Uses log-scaled TF, IDF over the documents embedded together, and neighborhood spreading.
     """
-
-    def __init__(self) -> None:
-        super().__init__()
 
     def name(self) -> str:
         return "tfidf_256"
@@ -90,7 +98,7 @@ class TFIDFEmbeddingFunction(EmbeddingFunction):
         norm = math.sqrt(sum(x * x for x in vec)) or 1.0
         return [x / norm for x in vec]
 
-    def __call__(self, input: Documents) -> Embeddings:
+    def __call__(self, input: Sequence[str]) -> list[list[float]]:
         tokenized = [self._tokenize(doc) for doc in input]
         N = len(input)
         df: dict[str, int] = {}
@@ -280,15 +288,235 @@ def _safe_print(text: str) -> None:
         print(text.encode("ascii", errors="replace").decode("ascii"), file=sys.stderr)
 
 
-_CLIENTS: dict = {}
+class GuidelineCollection:
+    """
+    The guideline store: one SQLite file holding each document, its metadata and its
+    embedding. The methods and result shapes mirror the subset of the ChromaDB
+    collection API that NovusPipeline used (`query`, `get`, `upsert`, `delete`,
+    `count`, `metadata`), so callers did not change when ChromaDB was removed.
+
+    Every call opens its own connection, so the object is safe to share between the
+    server's worker threads; SQLite serializes writers across processes.
+    """
+
+    _write_lock = threading.Lock()
+
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self._ef = TFIDFEmbeddingFunction()
+
+    # ------------------------------------------------------------------ plumbing
+
+    def _connect(self) -> sqlite3.Connection:
+        con = sqlite3.connect(self.path, timeout=30)
+        con.execute("PRAGMA busy_timeout = 30000")
+        return con
+
+    def _init_schema(self) -> None:
+        with closing(self._connect()) as con, con:
+            con.executescript(
+                """
+                CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS guidelines (
+                    id        TEXT PRIMARY KEY,
+                    document  TEXT NOT NULL,
+                    metadata  TEXT NOT NULL,
+                    embedding BLOB NOT NULL
+                );
+                """
+            )
+            for key, value in _collection_metadata().items():
+                con.execute("INSERT OR IGNORE INTO meta (key, value) VALUES (?, ?)", (key, value))
+
+    @staticmethod
+    def _pack(vector: Sequence[float]) -> bytes:
+        return array("d", vector).tobytes()
+
+    @staticmethod
+    def _unpack(blob: bytes) -> list[float]:
+        values = array("d")
+        values.frombytes(blob)
+        return values.tolist()
+
+    def _write(self, rows: list[tuple[str, str, str, bytes]], con: sqlite3.Connection) -> None:
+        con.executemany(
+            "INSERT INTO guidelines (id, document, metadata, embedding) VALUES (?, ?, ?, ?) "
+            "ON CONFLICT(id) DO UPDATE SET document = excluded.document, metadata = excluded.metadata, "
+            "embedding = excluded.embedding",
+            rows,
+        )
+
+    def _rows(self, documents: Sequence[str], metadatas: Sequence[dict[str, Any]] | None,
+              ids: Sequence[str]) -> list[tuple[str, str, str, bytes]]:
+        if len(ids) != len(documents) or (metadatas is not None and len(metadatas) != len(ids)):
+            raise ValueError("ids, documents and metadatas must have the same length")
+        metadatas = metadatas if metadatas is not None else [{} for _ in ids]
+        vectors = self._ef(list(documents))  # one batch, as before: IDF spans the documents added together
+        return [(i, d, json.dumps(m, sort_keys=True), self._pack(v))
+                for i, d, m, v in zip(ids, documents, metadatas, vectors)]
+
+    # ----------------------------------------------------------------- the API
+
+    @property
+    def metadata(self) -> dict[str, str]:
+        with closing(self._connect()) as con:
+            return dict(con.execute("SELECT key, value FROM meta"))
+
+    def count(self) -> int:
+        with closing(self._connect()) as con:
+            return con.execute("SELECT COUNT(*) FROM guidelines").fetchone()[0]
+
+    def upsert(self, ids: Sequence[str], documents: Sequence[str],
+               metadatas: Sequence[dict[str, Any]] | None = None) -> None:
+        rows = self._rows(documents, metadatas, ids)
+        with self._write_lock, closing(self._connect()) as con, con:
+            self._write(rows, con)
+
+    def delete(self, ids: Sequence[str]) -> None:
+        with self._write_lock, closing(self._connect()) as con, con:
+            con.executemany("DELETE FROM guidelines WHERE id = ?", [(i,) for i in ids])
+
+    def clear(self) -> None:
+        with self._write_lock, closing(self._connect()) as con, con:
+            con.execute("DELETE FROM guidelines")
+
+    def get(self, ids: Sequence[str] | None = None, include: Sequence[str] | None = None) -> dict[str, list]:
+        """Documents by id (in the order asked; unknown ids are skipped), or all of them."""
+        with closing(self._connect()) as con:
+            if ids is None:
+                found = con.execute("SELECT id, document, metadata FROM guidelines ORDER BY rowid").fetchall()
+            else:
+                by_id = {}
+                for i in ids:
+                    row = con.execute("SELECT id, document, metadata FROM guidelines WHERE id = ?", (i,)).fetchone()
+                    if row is not None:
+                        by_id[i] = row
+                found = list(by_id.values())
+        return {"ids": [r[0] for r in found], "documents": [r[1] for r in found],
+                "metadatas": [json.loads(r[2]) for r in found]}
+
+    def query(self, query_texts: Sequence[str], n_results: int = 10, where: dict[str, Any] | None = None,
+              include: Sequence[str] | None = None) -> dict[str, list]:
+        """
+        The `n_results` nearest documents for each query text, nearest first. Distances are
+        squared L2 between unit vectors (2 - 2·cosine), as ChromaDB reported them, so
+        `similarity_from_distance` turns them into cosine similarity.
+        """
+        field, wanted = _parse_where(where)
+        with closing(self._connect()) as con:
+            stored = con.execute("SELECT id, document, metadata, embedding FROM guidelines ORDER BY rowid").fetchall()
+        candidates = []
+        for gid, doc, meta_json, blob in stored:
+            meta = json.loads(meta_json)
+            if field is None or meta.get(field) == wanted:
+                candidates.append((gid, doc, meta, self._unpack(blob)))
+        result: dict[str, list] = {"ids": [], "documents": [], "metadatas": [], "distances": []}
+        for q in self._ef(list(query_texts)):
+            ranked = sorted(((sum((a - b) * (a - b) for a, b in zip(q, vec)), gid, doc, meta)
+                             for gid, doc, meta, vec in candidates), key=lambda t: t[0])[:max(0, n_results)]
+            result["ids"].append([r[1] for r in ranked])
+            result["documents"].append([r[2] for r in ranked])
+            result["metadatas"].append([r[3] for r in ranked])
+            result["distances"].append([r[0] for r in ranked])
+        return result
+
+    # ------------------------------------------------------------- maintenance
+
+    def reembed_if_stale(self) -> None:
+        """Re-embed every document, keeping them all, when EMBEDDING_VERSION changed."""
+        if self.metadata.get("embedding_version") == EMBEDDING_VERSION:
+            return
+        with self._write_lock, closing(self._connect()) as con, con:
+            con.execute("BEGIN IMMEDIATE")
+            found = con.execute("SELECT id, document, metadata FROM guidelines ORDER BY rowid").fetchall()
+            if found:
+                self._write(self._rows([r[1] for r in found], [json.loads(r[2]) for r in found],
+                                       [r[0] for r in found]), con)
+            for key, value in _collection_metadata().items():
+                con.execute("INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)", (key, value))
+        _safe_print(f"[NovusPipeline RAG] Re-embedded {len(found)} documents with {EMBEDDING_VERSION}.")
 
 
-def get_client():
-    if CHROMA_DIR not in _CLIENTS:
-        from chromadb.config import Settings
-        # No usage telemetry: nothing about the user's guidelines or usage leaves the machine.
-        _CLIENTS[CHROMA_DIR] = chromadb.PersistentClient(path=CHROMA_DIR, settings=Settings(anonymized_telemetry=False))
-    return _CLIENTS[CHROMA_DIR]
+def _parse_where(where: dict[str, Any] | None) -> tuple[str | None, Any]:
+    """The one filter NovusPipeline uses: equality on a single metadata field."""
+    if not where:
+        return None, None
+    if len(where) != 1:
+        raise ValueError(f"Unsupported filter: {where!r}")
+    (field, cond), = where.items()
+    if isinstance(cond, dict):
+        if set(cond) != {"$eq"}:
+            raise ValueError(f"Unsupported filter: {where!r}")
+        cond = cond["$eq"]
+    return field, cond
+
+
+def read_legacy_chroma(chroma_dir: str) -> list[tuple[str, str, dict[str, Any]]] | None:
+    """
+    (id, document, metadata) for every guideline in a NovusPipeline 0.1.x ChromaDB
+    store, read straight from its SQLite file (ChromaDB is not needed), or None when
+    there is no such store or it cannot be read. The store is opened read-only and
+    left as it is.
+    """
+    db = os.path.join(chroma_dir, "chroma.sqlite3")
+    if not os.path.isfile(db):
+        return None
+    try:
+        uri = pathlib.Path(os.path.abspath(db)).as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=30)) as con:
+            rows = con.execute(
+                """
+                SELECT e.embedding_id, m.key, m.string_value, m.int_value, m.float_value, m.bool_value
+                FROM collections c
+                JOIN segments s ON s.collection = c.id AND s.scope = 'METADATA'
+                JOIN embeddings e ON e.segment_id = s.id
+                JOIN embedding_metadata m ON m.id = e.id
+                WHERE c.name = ?
+                ORDER BY e.id
+                """,
+                (COLLECTION_NAME,),
+            ).fetchall()
+    except sqlite3.Error as e:
+        _safe_print(f"[NovusPipeline RAG] Could not read the old ChromaDB store at {chroma_dir}: {e}")
+        return None
+    docs: dict[str, dict[str, Any]] = {}
+    for gid, key, s_val, i_val, f_val, b_val in rows:
+        entry = docs.setdefault(gid, {"document": None, "metadata": {}})
+        if key == "chroma:document":
+            entry["document"] = s_val
+        elif not key.startswith("chroma:"):
+            if s_val is not None:
+                entry["metadata"][key] = s_val
+            elif b_val is not None:
+                entry["metadata"][key] = bool(b_val)
+            elif i_val is not None:
+                entry["metadata"][key] = i_val
+            else:
+                entry["metadata"][key] = f_val
+    return [(gid, e["document"], e["metadata"]) for gid, e in docs.items() if e["document"] is not None]
+
+
+def _create_store(path: str) -> GuidelineCollection:
+    """A new store at `path`, holding the guidelines of a 0.1.x ChromaDB store if there is one."""
+    os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+    legacy = read_legacy_chroma(LEGACY_CHROMA_DIR)
+    if not legacy:
+        store = GuidelineCollection(path)
+        store._init_schema()
+        return store
+    # Build the migrated store next to the final path and move it into place, so a reader
+    # (or a second process doing the same) never sees a half-filled store.
+    tmp = f"{path}.migrating-{os.getpid()}-{threading.get_ident()}"
+    staging = GuidelineCollection(tmp)
+    staging._init_schema()
+    staging.upsert(ids=[r[0] for r in legacy], documents=[r[1] for r in legacy], metadatas=[r[2] for r in legacy])
+    os.replace(tmp, path)
+    _safe_print(f"[NovusPipeline RAG] Migrated {len(legacy)} guidelines from the ChromaDB store at "
+                f"{LEGACY_CHROMA_DIR}; it is no longer used and can be deleted.")
+    return GuidelineCollection(path)
+
+
+_STORE_LOCK = threading.Lock()
 
 
 def _collection_metadata() -> dict:
@@ -299,36 +527,28 @@ def _collection_metadata() -> dict:
     }
 
 
-def get_collection(create: bool = False):
+def get_collection(create: bool = False) -> GuidelineCollection | None:
     """
-    The guideline collection, or None if it does not exist and `create` is False.
-    A collection embedded with a different EMBEDDING_VERSION is re-embedded in
-    place, keeping every document (including ones added via ingest_rag_document),
-    so stored and query vectors can never silently disagree.
+    The guideline store, or None if it does not exist and `create` is False. The first
+    call after upgrading from 0.1.x migrates the old ChromaDB store. A store embedded
+    with a different EMBEDDING_VERSION is re-embedded in place, keeping every document
+    (including ones added via ingest_rag_document), so stored and query vectors can
+    never silently disagree.
     """
-    client = get_client()
-    ef = TFIDFEmbeddingFunction()
-    try:
-        collection = client.get_collection(name=COLLECTION_NAME, embedding_function=ef)
-    except Exception:
-        if not create:
-            return None
-        return client.create_collection(name=COLLECTION_NAME, embedding_function=ef,
-                                        metadata=_collection_metadata())
-
-    if (collection.metadata or {}).get("embedding_version") != EMBEDDING_VERSION:
-        data = collection.get(include=["documents", "metadatas"])
-        client.delete_collection(COLLECTION_NAME)
-        collection = client.create_collection(name=COLLECTION_NAME, embedding_function=ef,
-                                              metadata=_collection_metadata())
-        if data["ids"]:
-            collection.upsert(ids=data["ids"], documents=data["documents"], metadatas=data["metadatas"])
-        _safe_print(f"[NovusPipeline RAG] Re-embedded {len(data['ids'])} documents with {EMBEDDING_VERSION}.")
-    return collection
+    with _STORE_LOCK:
+        if not os.path.exists(STORE_PATH):
+            if not create and read_legacy_chroma(LEGACY_CHROMA_DIR) is None:
+                return None
+            store = _create_store(STORE_PATH)
+        else:
+            store = GuidelineCollection(STORE_PATH)
+            store._init_schema()
+    store.reembed_if_stale()
+    return store
 
 
-def ensure_seeded():
-    """The guideline collection, seeding the built-in guidelines first if it is missing or empty."""
+def ensure_seeded() -> GuidelineCollection:
+    """The guideline store, seeding the built-in guidelines first if it is missing or empty."""
     collection = get_collection()
     if collection is None or collection.count() == 0:
         seed_rag_database(reset=False)
@@ -338,22 +558,17 @@ def ensure_seeded():
 
 def seed_rag_database(reset: bool = True) -> None:
     """
-    Ingest all enterprise guidelines into local persistent ChromaDB instance.
+    Ingest the built-in guidelines into the local guideline store.
 
     Args:
-        reset: If True, drops and recreates the collection for a clean slate.
+        reset: If True, removes every document first (including added ones) for a clean slate.
     """
-    _safe_print(f"[NovusPipeline RAG] Initializing ChromaDB at: {CHROMA_DIR}")
-    client = get_client()
+    _safe_print(f"[NovusPipeline RAG] Guideline store: {STORE_PATH}")
+    collection = get_collection(create=True)
 
     if reset:
-        try:
-            client.delete_collection(COLLECTION_NAME)
-            _safe_print(f"[NovusPipeline RAG] Dropped existing '{COLLECTION_NAME}' collection.")
-        except Exception:
-            pass
-
-    collection = get_collection(create=True)
+        collection.clear()
+        _safe_print(f"[NovusPipeline RAG] Removed all documents from '{COLLECTION_NAME}'.")
 
     documents = [g["content"] for g in GUIDELINES]
     metadatas = [{"title": g["title"], "category": g["category"]} for g in GUIDELINES]
@@ -370,7 +585,7 @@ def seed_rag_database(reset: bool = True) -> None:
 
 def similarity_from_distance(distance: float) -> float:
     """
-    Cosine similarity from ChromaDB's default distance, which is *squared* L2.
+    Cosine similarity from the store's distance, which is *squared* L2 (as ChromaDB's was).
     Embeddings are unit vectors, so ||a - b||^2 = 2 - 2cos(a, b).
     """
     return max(0.0, 1.0 - distance / 2.0)
