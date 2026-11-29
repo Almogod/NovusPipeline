@@ -29,7 +29,6 @@ classifiers = [
 ]
 dependencies = [
     "fastmcp>=4.0,<5",
-    "chromadb>=1.5,<2",
     "GitPython>=3.1,<4",
     "pydantic>=2,<3",
     "platformdirs>=4",

@@ -209,8 +209,8 @@ ingress.
 ## Network egress and air-gapped installs
 
 With the core install nothing leaves the machine: Ruff, the rule engine, the GNN
-checkpoint (bundled) and the guideline store (offline TF-IDF embeddings, ChromaDB
-telemetry disabled) all run locally. The only outbound connections are:
+checkpoint (bundled) and the guideline store (a local SQLite file with offline TF-IDF
+embeddings) all run locally. The only outbound connections are:
 
 | Connection | When | Turn off |
 |---|---|---|

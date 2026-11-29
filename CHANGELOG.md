@@ -29,9 +29,13 @@ All notable changes to this project are documented here. The format follows
 ### Changed (organizations)
 - **The HTTP transport refuses to serve a non-loopback address without authentication** (it used to warn).
   Configure authentication, or pass `--allow-unauthenticated` when a gateway in front authenticates.
-- ChromaDB anonymized telemetry is explicitly disabled.
 
 ### Changed
+- **The guideline store is a local SQLite file** (`guidelines.sqlite3` in the data directory) instead of
+  ChromaDB, with the same offline TF-IDF embeddings, rankings and RAG tools. A core install drops from
+  121 packages (434 MB) to 67 (82 MB). On first use after upgrading, guidelines in the 0.1.x ChromaDB
+  store (`chroma/` in the data directory), including added and edited ones, are migrated; the old
+  directory is left untouched and can be deleted afterwards.
 - **A run where zero tests executed is no longer a pass.** `run_autonomous_modernization_pipeline` used to
   commit when a project without tests exited 0. It now refuses, unless `allow_untested=true`, and even then
   only after a built-in floor check (the file must compile and import in the sandbox; an import that also
@@ -44,7 +48,8 @@ All notable changes to this project are documented here. The format follows
   that set on digest-pinned base images, applies Debian security updates and upgrades the base
   image's pip (whose vendored urllib3 and msgpack had advisories). CI checks the lock is current,
   runs the tests against it, audits it, scans the image with Trivy, and runs weekly. OpenSSF
-  Scorecard publishes a supply-chain score.
+  Scorecard publishes a supply-chain score. Every GitHub Action is pinned to a full commit SHA, so
+  a moved or hijacked tag cannot change what CI or the release workflow runs.
 - Built-in `baseline` security pack, active with no configuration: it blocks commits of files containing
   `verify=False` (S501), binding all interfaces (S104) and `raise` inside `except` without a cause (B904).
   Install a copy with `install_standard_pack baseline` to edit it, set `NOVUS_BASELINE=0` to turn it off, or
@@ -60,9 +65,8 @@ All notable changes to this project are documented here. The format follows
 - `.novus_index/` contains its own `.gitignore`, so it no longer shows up in `git status`.
 
 ### Security
-- Dependency audit: chromadb CVE-2026-45829, -45830, -45831 and -45833 (no fixed release yet) are
-  documented as not applicable in SECURITY.md: they affect only Chroma's HTTP server and auth providers,
-  and NovusPipeline uses the embedded client. A test fails if that stops being true.
+- **ChromaDB is no longer a dependency.** Its unfixed CVE-2026-45829, -45830, -45831 and -45833 (in
+  Chroma's HTTP server, which NovusPipeline never ran) no longer apply, and the audit ignores none.
 - Test commands may no longer contain absolute paths, `~` or `..`: they pointed
   out of the sandbox copy at real files (`pytest --basetemp=<dir>` empties that
   directory). Options that start another program are refused (`go test -exec`,

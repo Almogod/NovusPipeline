@@ -1,6 +1,7 @@
 import contextlib
 import io
 import os
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -181,14 +182,20 @@ class TestRag(unittest.TestCase):
 
     def test_stale_embedding_version_is_reembedded_keeping_documents(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, \
-                mock.patch.object(ingest_rag, "CHROMA_DIR", tmp), mock.patch.dict(ingest_rag._CLIENTS, clear=True):
-            client = ingest_rag.get_client()
-            old = client.create_collection(ingest_rag.COLLECTION_NAME, embedding_function=ingest_rag.TFIDFEmbeddingFunction(),
-                                           metadata={"embedding_version": "tfidf_256_v1"})
-            old.upsert(ids=["custom-1"], documents=["custom guideline text"], metadatas=[{"title": "c", "category": "python"}])
-            migrated = ingest_rag.get_collection()
+                mock.patch.object(ingest_rag, "STORE_PATH", os.path.join(tmp, "guidelines.sqlite3")), \
+                mock.patch.object(ingest_rag, "LEGACY_CHROMA_DIR", os.path.join(tmp, "chroma")):
+            store = ingest_rag.get_collection(create=True)
+            store.upsert(ids=["custom-1"], documents=["custom guideline text"], metadatas=[{"title": "c", "category": "python"}])
+            with sqlite3.connect(ingest_rag.STORE_PATH) as con:
+                con.execute("UPDATE meta SET value = 'tfidf_256_v1' WHERE key = 'embedding_version'")
+                con.execute("UPDATE guidelines SET embedding = ?", (bytes(8 * ingest_rag.EMBEDDING_DIM),))
+            with contextlib.redirect_stderr(io.StringIO()):
+                migrated = ingest_rag.get_collection()
             self.assertEqual(migrated.metadata["embedding_version"], ingest_rag.EMBEDDING_VERSION)
             self.assertEqual(migrated.get(ids=["custom-1"])["documents"], ["custom guideline text"])
+            hit = migrated.query(query_texts=["custom guideline"], n_results=1)
+            self.assertEqual(hit["ids"], [["custom-1"]])
+            self.assertLess(hit["distances"][0][0], 1.0)  # a real embedding again, not the zeroed one
 
 
 # ---------------------------------------------------------------------------

@@ -21,8 +21,8 @@ jobs:
   lint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: pip install -r .github/ci/requirements-lint.txt
@@ -37,8 +37,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -55,8 +55,8 @@ jobs:
     # resolves fresh, like `pip install novuspipeline` does for users.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: pip install -r .github/ci/requirements-uv.txt
@@ -69,8 +69,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: pip install -r .github/ci/requirements-build.txt
@@ -81,7 +81,7 @@ jobs:
           python -m venv /tmp/fresh
           /tmp/fresh/bin/pip install dist/*.whl
           /tmp/fresh/bin/novuspipeline --version
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: dist
           path: dist/
@@ -90,36 +90,24 @@ jobs:
     # Known vulnerabilities in the dependencies a core install resolves to (OSV / PyPI advisories).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.13"
       - run: pip install -r .github/ci/requirements-audit.txt -r .github/ci/requirements-uv.txt
       - run: pip install .
-      # Ignored advisories have no fixed release and are unreachable here; each is justified in
-      # SECURITY.md ("Dependency advisories") and its precondition is guarded by tests/test_dependency_exposure.py.
-      # Re-check them whenever chromadb is upgraded, and drop the ignores once a fixed version exists.
-      #   chromadb: CVE-2026-45829 / 45830 / 45831 / 45833 affect only Chroma's own HTTP server and its
-      #   auth/RBAC providers. NovusPipeline uses the embedded PersistentClient and never runs that server.
-      - run: >-
-          pip-audit --skip-editable --progress-spinner off
-          --ignore-vuln PYSEC-2026-311  --ignore-vuln GHSA-f4j7-r4q5-qw2c
-          --ignore-vuln PYSEC-2026-3813 --ignore-vuln GHSA-2wm9-hf6c-p5cr
-          --ignore-vuln PYSEC-2026-3814 --ignore-vuln GHSA-36p7-vc44-83pf
-          --ignore-vuln PYSEC-2026-3815 --ignore-vuln GHSA-xph7-9rjv-w5fr
+      # No advisory is ignored. If one ever has to be (no fixed release, unreachable from
+      # NovusPipeline), add --ignore-vuln here and justify it in SECURITY.md ("Dependency advisories").
+      - run: pip-audit --skip-editable --progress-spinner off
       - name: Audit the locked dependencies (what the container image ships)
         run: |
           uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file locked.txt
-          pip-audit --progress-spinner off --disable-pip --require-hashes -r locked.txt \
-            --ignore-vuln PYSEC-2026-311  --ignore-vuln GHSA-f4j7-r4q5-qw2c \
-            --ignore-vuln PYSEC-2026-3813 --ignore-vuln GHSA-2wm9-hf6c-p5cr \
-            --ignore-vuln PYSEC-2026-3814 --ignore-vuln GHSA-36p7-vc44-83pf \
-            --ignore-vuln PYSEC-2026-3815 --ignore-vuln GHSA-xph7-9rjv-w5fr
+          pip-audit --progress-spinner off --disable-pip --require-hashes -r locked.txt
 
   container:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
       - run: docker build -t novuspipeline:ci .
       - name: Scan the image for fixable HIGH and CRITICAL vulnerabilities (Trivy)
         # OS packages and Python packages; justified exceptions are in .trivyignore.yaml.
