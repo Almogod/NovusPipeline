@@ -1,8 +1,10 @@
 # The image is built from the package sources only.
 *
 !pyproject.toml
+!uv.lock
 !README.md
 !LICENSE
 !src/
+!docker/
 **/__pycache__
 **/*.pyc

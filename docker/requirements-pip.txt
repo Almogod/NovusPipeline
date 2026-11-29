@@ -1,0 +1,4 @@
+# pip for the runtime image, hash-checked. The base image's pip vendors copies of urllib3 and
+# msgpack with known advisories; this version vendors fixed ones. Dependabot proposes updates.
+pip==26.3 \
+    --hash=sha256:f3b60b20ffaadd4415ed7957212a38ac63fa4c5fa375bd0f4a797777940fad13

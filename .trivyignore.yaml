@@ -1,0 +1,12 @@
+# Findings the container scan (ci.yml, "container" job) ignores. Each entry is scoped to the exact
+# package and version and says why it does not apply. Remove an entry when the package changes.
+# Unfixed advisories are not reported at all (--ignore-unfixed); see SECURITY.md for those that
+# affect NovusPipeline's dependencies.
+vulnerabilities:
+  - id: CVE-2025-47273
+    purls:
+      - pkg:pypi/setuptools@70.3.0
+    statement: >-
+      Reported for the copy of pkg_resources that pip vendors (pip/_vendor/pkg_resources). The
+      vulnerability is in setuptools' PackageIndex (setuptools/package_index.py, used by
+      easy_install), which pip does not vendor, so the vulnerable code is not in the image.

@@ -63,7 +63,9 @@ permissions. Its protections, and their limits:
 
 ## Dependency advisories
 
-CI audits a core install with `pip-audit` on every push. Advisories are ignored
+CI audits a core install and the locked dependencies (`uv.lock`) with `pip-audit`, and scans
+the container image with Trivy, on every push and weekly. Container findings that do not apply
+are listed, with the reason, in `.trivyignore.yaml`. Advisories are ignored
 only when no fixed release exists and the vulnerable code cannot be reached from
 NovusPipeline; each is listed here, guarded by a test, and re-checked on upgrade.
 

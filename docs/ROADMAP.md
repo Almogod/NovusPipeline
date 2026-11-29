@@ -17,10 +17,17 @@ order. Tick items off as they land and link the pull request.
 
 ## 2. Reproducibility and supply chain
 
-- [ ] Lockfile or constraints file for CI and the Docker image (the package keeps ranges)
-- [ ] Pin the Docker base image by digest (`python:3.13-slim@sha256:…`)
-- [ ] Scan the container image (Trivy or Grype): `pip-audit` does not cover Debian packages
-- [ ] OpenSSF Scorecard workflow and badge
+- [x] `uv.lock` with hashes: the container image installs it, CI tests and audits it
+      (the package keeps ranges; the main test matrix still resolves fresh)
+- [x] Pin the Docker base images by digest (python, uv), updated by Dependabot
+- [x] Scan the container image with Trivy (pinned by digest, not through `trivy-action`);
+      justified exceptions in `.trivyignore.yaml`; CI also runs weekly
+- [x] OpenSSF Scorecard workflow
+- [ ] Scorecard badge in the README, once the first results are published
+- [ ] Pin GitHub Actions by commit SHA (Scorecard "Pinned-Dependencies"); Dependabot keeps
+      SHA pins current
+- [ ] Lock the `[gnn]`/`[llm]` extras in images built with `EXTRAS` (CPU torch comes from a
+      separate index, so they are resolved at build time today)
 - [ ] Consider replacing ChromaDB with SQLite + NumPy for the small TF-IDF guideline store:
       ChromaDB accounts for most of the install and carries unfixed advisories
       (see SECURITY.md, "Dependency advisories")

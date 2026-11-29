@@ -234,9 +234,16 @@ Every release ships:
 - The container image with provenance and SBOM attestations:
   `gh attestation verify oci://ghcr.io/almogod/novuspipeline:X.Y.Z --repo Almogod/NovusPipeline`.
 
-CI runs CodeQL (Python, JavaScript/TypeScript, workflows), `pip-audit` against the
-resolved dependencies, the test suite on Linux, Windows and macOS with Python 3.11–3.14,
-and a container smoke test that checks the image refuses to start without authentication.
+The container image installs the exact dependency versions in `uv.lock`, hash-checked, on base
+images pinned by digest, with Debian security updates applied at build time.
+
+CI runs CodeQL (Python, JavaScript/TypeScript, workflows), `pip-audit` against both a fresh
+install and the locked dependencies, the test suite on Linux, Windows and macOS with Python
+3.11–3.14 plus once against the locked dependencies, a Trivy scan of the container image (OS
+and Python packages; fails on fixable HIGH or CRITICAL findings), and a container smoke test
+that checks the image refuses to start without authentication. It runs weekly as well, so new
+advisories surface between changes. OpenSSF Scorecard results are published at
+<https://scorecard.dev/viewer/?uri=github.com/Almogod/NovusPipeline>.
 
 ## Limitations
 

@@ -11,20 +11,30 @@
 # The server binds all interfaces inside the container, so it refuses to start without
 # authentication (API tokens, NOVUS_AUTH_TOKEN or OIDC).
 
-FROM python:3.13-slim AS build
-WORKDIR /src
-COPY pyproject.toml README.md LICENSE ./
-COPY src ./src
-RUN pip install --no-cache-dir build && python -m build --wheel --outdir /dist
+# Base images are pinned by digest (multi-arch index) for reproducible builds; Dependabot
+# (.github/dependabot.yml) proposes updates, which also bring Debian security fixes.
+FROM ghcr.io/astral-sh/uv:0.13.8@sha256:5cc1805e2426484abca4ad46ea783bab281fdb225fd82d8ce6d66a81254bac85 AS uv
 
-FROM python:3.13-slim
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7 AS build
+COPY --from=uv /uv /usr/local/bin/uv
+WORKDIR /src
+COPY pyproject.toml uv.lock README.md LICENSE ./
+COPY src ./src
+# The runtime dependencies come from uv.lock, with hashes: the image does not depend on what
+# PyPI resolves on the day it is built. --frozen fails if uv.lock is out of date.
+RUN uv export --frozen --no-dev --no-emit-project --format requirements-txt --output-file /dist/requirements.txt \
+ && uv build --wheel --out-dir /dist
+
+FROM python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 ARG EXTRAS=""
 LABEL org.opencontainers.image.title="NovusPipeline" \
       org.opencontainers.image.description="Codebase-aware legacy code modernization MCP server, test-gated" \
       org.opencontainers.image.source="https://github.com/Almogod/NovusPipeline" \
       org.opencontainers.image.licenses="MIT"
 
+# apt-get upgrade applies Debian security fixes published after the base image was built.
 RUN apt-get update \
+ && apt-get upgrade -y --no-install-recommends \
  && apt-get install -y --no-install-recommends git \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 10001 --shell /usr/sbin/nologin novus \
@@ -34,9 +44,18 @@ RUN apt-get update \
  && git config --system user.email "novuspipeline@localhost"
 
 COPY --from=build /dist /dist
-RUN if [ -n "$EXTRAS" ]; then pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu; fi \
+COPY docker/requirements-pip.txt /dist/requirements-pip.txt
+# Locked, hash-checked core install; the package itself is installed without resolving anything.
+# EXTRAS add CPU torch and the extra's other dependencies on top, resolved at build time (not locked).
+RUN pip install --no-cache-dir --require-hashes --no-deps -r /dist/requirements-pip.txt \
+ && pip install --no-cache-dir --require-hashes --no-deps -r /dist/requirements.txt \
  && wheel="$(ls /dist/*.whl)" \
- && pip install --no-cache-dir "${wheel}${EXTRAS:+[$EXTRAS]}" \
+ && pip install --no-cache-dir --no-deps "${wheel}" \
+ && if [ -n "$EXTRAS" ]; then \
+      pip install --no-cache-dir torch --index-url https://download.pytorch.org/whl/cpu \
+      && pip install --no-cache-dir "${wheel}[${EXTRAS}]"; \
+    fi \
+ && pip check \
  && rm -rf /dist
 
 USER novus
