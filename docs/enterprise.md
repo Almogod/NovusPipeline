@@ -148,7 +148,7 @@ line, including calls refused by role or policy:
  "kind":"write","outcome":"ok","principal":"ci-bot","auth":"token","transport":"mcp-http",
  "workspace":"/workspace","args":{"file_path":"app/db.py","branch_name":"novus/db","use_llm":false},
  "scopes":["novus:read","novus:write"],"summary":"Verification: ✅ 12 test(s) executed and passed",
- "duration_ms":8123,"version":"0.1.0","host":"novus-billing-7c9","pid":7,"prev":"a3f1…"}
+ "duration_ms":8123,"version":"0.2.0","host":"novus-billing-7c9","pid":7,"prev":"a3f1…"}
 ```
 
 | Field | Meaning |
@@ -235,7 +235,7 @@ Every release ships:
   `gh attestation verify oci://ghcr.io/almogod/novuspipeline:X.Y.Z --repo Almogod/NovusPipeline`.
 
 CI runs CodeQL (Python, JavaScript/TypeScript, workflows), `pip-audit` against the
-resolved dependencies, the test suite on Linux, Windows and macOS with Python 3.11–3.13,
+resolved dependencies, the test suite on Linux, Windows and macOS with Python 3.11–3.14,
 and a container smoke test that checks the image refuses to start without authentication.
 
 ## Limitations

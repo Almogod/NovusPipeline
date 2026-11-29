@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0]
+
 ### Added (organizations)
 - **Organization policy** (`policy.toml` in the site config directory, plus `NOVUS_POLICY_FILE`; most
   restrictive wins): `disabled_tools`, `allow_destructive_tools`, `allow_untested`, `allow_llm`, `llm_offline`,
@@ -37,6 +39,7 @@ All notable changes to this project are documented here. The format follows
   `Verification:` line saying how many tests ran, or that none did.
 
 ### Added
+- Python 3.14 support (tested in CI on Linux, Windows and macOS).
 - Built-in `baseline` security pack, active with no configuration: it blocks commits of files containing
   `verify=False` (S501), binding all interfaces (S104) and `raise` inside `except` without a cause (B904).
   Install a copy with `install_standard_pack baseline` to edit it, set `NOVUS_BASELINE=0` to turn it off, or

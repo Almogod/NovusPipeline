@@ -8,6 +8,14 @@ updates:
     directory: /
     schedule:
       interval: monthly
+  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom).
+  - package-ecosystem: pip
+    directory: /.github/ci
+    schedule:
+      interval: monthly
+    groups:
+      ci-tools:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /
     schedule:

@@ -29,14 +29,14 @@ jobs:
             echo "Release tag ${GITHUB_REF_NAME} does not match package version v${version}" >&2
             exit 1
           fi
-      - run: pip install build twine
+      - run: pip install -r .github/ci/requirements-build.txt
       - run: python -m build
       - run: twine check --strict dist/*
       - name: SBOM of a core install (CycloneDX)
         run: |
           python -m venv /tmp/sbom
           /tmp/sbom/bin/pip install dist/*.whl
-          pip install cyclonedx-bom   # outside the scanned environment, so it is not in the SBOM
+          pip install -r .github/ci/requirements-sbom.txt   # outside the scanned environment, so it is not in the SBOM
           cyclonedx-py environment /tmp/sbom/bin/python --output-format JSON \
             --output-file novuspipeline-${GITHUB_REF_NAME}.cdx.json
       - uses: actions/upload-artifact@v4

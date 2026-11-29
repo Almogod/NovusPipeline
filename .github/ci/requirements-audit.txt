@@ -1,0 +1,2 @@
+# Dependency audit for CI. Pinned; Dependabot proposes updates.
+pip-audit==2.10.1
