@@ -11,7 +11,7 @@ import inspect
 import os
 import sys
 
-from . import app, audit, auth, policy
+from . import app, audit, auth, metrics, policy
 from .app import (
     _ACCESS,
     _IN_TOOL,
@@ -229,6 +229,11 @@ def prepare_server(transport: str = "stdio", host: str = "127.0.0.1", allow_unau
     audit.TRANSPORT = f"mcp-{transport}"
     if transport != "http":
         return notes
+    metrics_problem = metrics.check_token_config()
+    if metrics_problem:
+        raise StartupError(metrics_problem)
+    if metrics.configured_token():
+        notes.append(f"Metrics: GET /metrics (bearer {metrics.ENV_METRICS_TOKEN})")
     try:
         verifier, methods = auth.build_verifier()
     except auth.AuthConfigError as e:

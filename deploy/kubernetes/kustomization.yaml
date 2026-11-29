@@ -1,0 +1,25 @@
+# Reference deployment of one NovusPipeline server for one repository. See docs/enterprise.md,
+# "Reference deployment". Copy this directory per repository and adjust:
+#   - namespace, the image tag (pin by digest), the Ingress host and TLS secret;
+#   - the workspace PVC: it must hold a clone of the repository (see deployment.yaml).
+# Secrets are not committed; create them first:
+#   kubectl -n novuspipeline create secret generic novus-auth \
+#     --from-file=tokens.toml=./tokens.toml --from-literal=metrics-token="$(openssl rand -base64 32)"
+#   kubectl apply -k .
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: novuspipeline
+resources:
+  - namespace.yaml
+  - pvc.yaml
+  - configmap.yaml
+  - deployment.yaml
+  - service.yaml
+  - networkpolicy.yaml
+  - ingress.yaml
+labels:
+  - pairs:
+      app.kubernetes.io/part-of: novuspipeline
+images:
+  - name: ghcr.io/almogod/novuspipeline
+    newTag: "0.2"   # pin a digest in production: digest: sha256:...

@@ -1,0 +1,7 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: novuspipeline
+  labels:
+    # The pod runs as non-root with no capabilities; enforce that cluster-side as well.
+    pod-security.kubernetes.io/enforce: restricted

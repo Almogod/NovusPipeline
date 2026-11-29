@@ -277,7 +277,7 @@ def _token_create(args: argparse.Namespace) -> int:
         fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(("" if new else "\n") + entry + "\n")
-        print(f"Added `{args.name}` ({args.role}) to {path}. The server picks it up on restart.", file=sys.stderr)
+        print(f"Added `{args.name}` ({args.role}) to {path}. A running server picks it up within a few seconds.", file=sys.stderr)
     else:
         print("Add this entry to the file NOVUS_AUTH_TOKENS_FILE points to:\n", file=sys.stderr)
         print(entry)

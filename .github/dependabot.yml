@@ -14,7 +14,7 @@ updates:
     directory: /docker
     schedule:
       interval: monthly
-  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom, uv).
+  # Pinned CI and release tooling (ruff, build, twine, pip-audit, cyclonedx-bom, uv, kubernetes-validate).
   - package-ecosystem: pip
     directory: /.github/ci
     schedule:
@@ -25,6 +25,11 @@ updates:
   # Base images in the Dockerfile (pinned by digest).
   - package-ecosystem: docker
     directory: /
+    schedule:
+      interval: monthly
+  # The nginx image in the Docker Compose reference deployment.
+  - package-ecosystem: docker-compose
+    directory: /deploy/compose
     schedule:
       interval: monthly
   # The Trivy scanner image used by CI.

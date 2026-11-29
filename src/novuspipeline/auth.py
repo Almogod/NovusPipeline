@@ -6,7 +6,10 @@ caller presents `Authorization: Bearer <token>`, verified by one or more of:
 
   API tokens  NOVUS_AUTH_TOKENS_FILE: a TOML file of SHA-256 token hashes, each with a name
               (the audited principal), a role and an optional expiry date. Create entries
-              with `novuspipeline token create`. Plaintext tokens are never stored.
+              with `novuspipeline token create`. Plaintext tokens are never stored. Edits
+              (new, revoked or expired tokens) take effect within a few seconds, without a
+              restart; a file that becomes unreadable or invalid disables its tokens until it
+              is fixed (fail closed), and /readyz reports it.
 
                   [[token]]
                   name = "ci-bot"
@@ -32,8 +35,10 @@ from __future__ import annotations
 import datetime as _dt
 import hashlib
 import hmac
+import logging
 import os
 import secrets
+import time
 import tomllib
 from dataclasses import dataclass
 
@@ -147,6 +152,68 @@ class HashedTokenVerifier(TokenVerifier):
                            expires_at=expires_at, claims={"novus_auth": self.auth_kind, "role": match.role})
 
 
+class TokensFileVerifier(HashedTokenVerifier):
+    """
+    The tokens of NOVUS_AUTH_TOKENS_FILE, reloaded when the file changes (checked at most
+    every RELOAD_INTERVAL seconds, on the next request). The file must be valid at startup.
+    If it later becomes unreadable or invalid, none of its tokens are accepted until it is
+    fixed: keeping the old ones would leave a token valid that an administrator just revoked.
+    """
+
+    RELOAD_INTERVAL = 2.0
+
+    def __init__(self, path: str) -> None:
+        super().__init__(load_tokens_file(path))
+        self.path = path
+        self.problem: str | None = None
+        self._signature = self._stat()
+        self._checked = time.monotonic()
+
+    def _stat(self) -> tuple[int, int, int] | None:
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return None
+        return st.st_mtime_ns, st.st_size, st.st_ino
+
+    def maybe_reload(self, force: bool = False) -> None:
+        now = time.monotonic()
+        if not force and now - self._checked < self.RELOAD_INTERVAL:
+            return
+        self._checked = now
+        signature = self._stat()
+        if signature == self._signature and not force:
+            return
+        self._signature = signature
+        from . import metrics
+        try:
+            entries = load_tokens_file(self.path)
+        except AuthConfigError as e:
+            self.entries, self.problem = [], str(e)
+            metrics.TOKEN_RELOADS.inc("error")
+            logging.getLogger("novuspipeline.auth").error(
+                "%s changed and is now invalid; its tokens are disabled until it is fixed: %s", ENV_TOKENS_FILE, e)
+            return
+        self.entries, self.problem = entries, None
+        metrics.TOKEN_RELOADS.inc("ok")
+        logging.getLogger("novuspipeline.auth").info("reloaded %d token(s) from %s", len(entries), ENV_TOKENS_FILE)
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        self.maybe_reload()
+        return await super().verify_token(token)
+
+
+_TOKENS_FILE: TokensFileVerifier | None = None
+
+
+def tokens_file_status() -> tuple[bool, str | None]:
+    """(a tokens file is in use, its current problem or None), for readiness checks."""
+    if _TOKENS_FILE is None:
+        return False, None
+    _TOKENS_FILE.maybe_reload()
+    return True, _TOKENS_FILE.problem
+
+
 class ChainVerifier(TokenVerifier):
     """Accepts a token any of the configured verifiers accepts, tried in order."""
 
@@ -186,11 +253,14 @@ def build_verifier() -> tuple[TokenVerifier | None, list[str]]:
     """The configured verifier (None: no authentication) and a description of each method."""
     verifiers: list[TokenVerifier] = []
     methods: list[str] = []
+    global _TOKENS_FILE
+    _TOKENS_FILE = None
     path = os.environ.get(ENV_TOKENS_FILE, "").strip()
     if path:
-        entries = load_tokens_file(os.path.abspath(os.path.expanduser(path)))
-        verifiers.append(HashedTokenVerifier(entries))
-        methods.append(f"API tokens ({len(entries)} in {path})")
+        file_verifier = TokensFileVerifier(os.path.abspath(os.path.expanduser(path)))
+        _TOKENS_FILE = file_verifier
+        verifiers.append(file_verifier)
+        methods.append(f"API tokens ({len(file_verifier.entries)} in {path}, reloaded on change)")
     shared = os.environ.get(ENV_SHARED_TOKEN, "")
     if shared:
         if len(shared) < 24:

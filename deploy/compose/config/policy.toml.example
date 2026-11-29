@@ -1,0 +1,5 @@
+# Organization policy for this server (rename to policy.toml). Every setting is optional and
+# can only make the server more restrictive; see docs/enterprise.md, "Organization policy".
+require_auth = true
+allow_untested = false
+branch_prefix = "novus/"

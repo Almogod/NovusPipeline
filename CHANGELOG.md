@@ -27,6 +27,10 @@ All notable changes to this project are documented here. The format follows
   smoke test. `docs/enterprise.md` is the deployment guide.
 
 ### Changed (organizations)
+- **The tokens file is reloaded when it changes**: new, revoked and expired tokens apply within a few
+  seconds, without a restart. A file that becomes invalid disables its tokens until it is fixed.
+- The container image creates `/home/novus/.local/share` and `/var/log/novuspipeline` owned by the
+  server's user, so volumes mounted there are writable without running as root.
 - **The HTTP transport refuses to serve a non-loopback address without authentication** (it used to warn).
   Configure authentication, or pass `--allow-unauthenticated` when a gateway in front authenticates.
 
@@ -47,6 +51,11 @@ All notable changes to this project are documented here. The format follows
   `Verification:` line saying how many tests ran, or that none did.
 
 ### Added
+- **Shared-server operations**: Prometheus metrics at `/metrics` (tool calls, latency, denials, sandbox
+  runs and timeouts, token reloads), served only when `NOVUS_METRICS_TOKEN` is set and only with that
+  bearer token; `/readyz` (policy, workspace, audit log, tokens file, guideline store) and `/livez`
+  probes next to `/healthz`; and reference deployments in `deploy/` (Docker Compose with nginx, and
+  Kubernetes manifests) with TLS, rate and request-size limits, hardened containers and no egress.
 - Python 3.14 support (tested in CI on Linux, Windows and macOS).
 - Quality gates in CI: mypy (for Linux, Windows and macOS code paths), a minimum test coverage, and a
   pre-commit configuration that runs the same checks locally.

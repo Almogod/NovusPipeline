@@ -519,6 +519,25 @@ def _create_store(path: str) -> GuidelineCollection:
 _STORE_LOCK = threading.Lock()
 
 
+def store_usable() -> bool:
+    """Whether the guideline store can be read (or, before first use, created). Read-only check."""
+    if os.path.exists(STORE_PATH):
+        try:
+            uri = pathlib.Path(os.path.abspath(STORE_PATH)).as_uri() + "?mode=ro"
+            with closing(sqlite3.connect(uri, uri=True, timeout=5)) as con:
+                con.execute("SELECT COUNT(*) FROM guidelines").fetchone()
+            return True
+        except sqlite3.Error:
+            return False
+    parent = os.path.dirname(os.path.abspath(STORE_PATH))
+    while not os.path.isdir(parent):
+        up = os.path.dirname(parent)
+        if up == parent:
+            return False
+        parent = up
+    return os.access(parent, os.W_OK)
+
+
 def _collection_metadata() -> dict:
     return {
         "description": "NovusPipeline Enterprise Modernization Guidelines",

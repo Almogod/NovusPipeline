@@ -48,6 +48,7 @@ from mcp.types import ToolAnnotations
 from . import (
     audit,
     auth,
+    metrics,
     policy,
     standards,
 )
@@ -95,20 +96,25 @@ def _governed(fn, kind: str):
         if denial:
             if active is not None:
                 audit.record(name, kind, bound, "denied", workspace=WORKSPACE_ROOT, detail=denial)
+            metrics.tool_call(name, kind, "denied")
             return f"Error: {denial}"
         token = _IN_TOOL.set(True)
         start = time.perf_counter()
         try:
             result = fn(*args, **kwargs)
         except BaseException as e:
+            elapsed = time.perf_counter() - start
             audit.record(name, kind, bound, "error", workspace=WORKSPACE_ROOT, detail=f"{type(e).__name__}: {e}",
-                         duration_ms=int((time.perf_counter() - start) * 1000))
+                         duration_ms=int(elapsed * 1000))
+            metrics.tool_call(name, kind, "error", elapsed)
             raise
         finally:
             _IN_TOOL.reset(token)
-        audit.record(name, kind, bound, audit.outcome_of(result), workspace=WORKSPACE_ROOT,
-                     result=result if isinstance(result, str) else "",
-                     duration_ms=int((time.perf_counter() - start) * 1000))
+        elapsed = time.perf_counter() - start
+        outcome = audit.outcome_of(result)
+        audit.record(name, kind, bound, outcome, workspace=WORKSPACE_ROOT,
+                     result=result if isinstance(result, str) else "", duration_ms=int(elapsed * 1000))
+        metrics.tool_call(name, kind, outcome, elapsed)
         return result
     return governed
 
@@ -182,6 +188,7 @@ class AccessControlMiddleware(Middleware):
             with contextlib.suppress(Exception):
                 audit.record(name, kind, dict(context.message.arguments or {}), "denied",
                              workspace=WORKSPACE_ROOT, detail=message, caller=caller)
+            metrics.tool_call(name, kind, "forbidden")
             raise ToolError(f"Error: {message}")
         reset = audit.CALLER.set(caller) if caller is not None else None
         try:
@@ -208,6 +215,65 @@ async def _healthz(request):
     if problem:
         body["error"] = "invalid organization policy"
     return JSONResponse(body, status_code=200 if healthy else 503)
+
+
+@mcp.custom_route("/livez", methods=["GET"], include_in_schema=False)
+async def _livez(request):
+    """Liveness: the process is serving. Use for liveness probes (restarts fix nothing /readyz reports)."""
+    from starlette.responses import JSONResponse
+    return JSONResponse({"status": "ok"})
+
+
+def readiness() -> tuple[bool, dict[str, str]]:
+    """
+    (ready, {check: "ok" | "failed" | "warning"}). Ready means every required check is ok;
+    warnings do not block. The result names checks only: no paths, settings or error text.
+    """
+    from . import ingest_rag
+    checks: dict[str, str] = {}
+    active, problem = policy.current_or_none()
+    checks["policy"] = "ok" if active is not None and not problem else "failed"
+    root = WORKSPACE_ROOT
+    checks["workspace"] = "ok" if os.path.isdir(root) else "failed"
+    # The pipeline commits to branches, so a workspace without git is usable but limited.
+    checks["workspace_git"] = "ok" if os.path.exists(os.path.join(root, ".git")) else "warning"
+    try:
+        log = audit.log_path()
+    except policy.PolicyError:
+        log, checks["audit_log"] = None, "failed"
+    if log:
+        checks["audit_log"] = "ok" if audit.check_writable(log) is None else "failed"
+    used, token_problem = auth.tokens_file_status()
+    if used:
+        checks["auth_tokens_file"] = "failed" if token_problem else "ok"
+    checks["guideline_store"] = "ok" if ingest_rag.store_usable() else "failed"
+    ready = all(v != "failed" for v in checks.values())
+    return ready, checks
+
+
+@mcp.custom_route("/readyz", methods=["GET"], include_in_schema=False)
+async def _readyz(request):
+    """Readiness for load balancers and orchestrators: 200 when every required check passes, else 503."""
+    import anyio
+    from starlette.responses import JSONResponse
+    ready, checks = await anyio.to_thread.run_sync(readiness)
+    return JSONResponse({"status": "ready" if ready else "unavailable", "checks": checks},
+                        status_code=200 if ready else 503)
+
+
+@mcp.custom_route("/metrics", methods=["GET"], include_in_schema=False)
+async def _metrics(request):
+    """Prometheus metrics; only when NOVUS_METRICS_TOKEN is set, and only with that bearer token."""
+    import anyio
+    from starlette.responses import PlainTextResponse, Response
+    if not metrics.configured_token():
+        return Response(status_code=404)
+    if not metrics.authorized(request.headers.get("authorization")):
+        return Response(status_code=401, headers={"WWW-Authenticate": 'Bearer realm="metrics"'})
+    ready, _ = await anyio.to_thread.run_sync(readiness)
+    gauges = {"novus_ready": ("1 when /readyz would report ready.", 1.0 if ready else 0.0),
+              "novus_auth_enabled": ("1 when the HTTP transport authenticates callers.", 1.0 if _ACCESS.enabled else 0.0)}
+    return PlainTextResponse(metrics.render(gauges), media_type=metrics.CONTENT_TYPE)
 
 # The codebase being modernized. Defaults to the server's working directory;
 # set NOVUS_WORKSPACE_ROOT to point the server at another project.

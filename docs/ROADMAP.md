@@ -33,7 +33,7 @@ order. Tick items off as they land and link the pull request.
 
 ## 3. Code quality gates
 
-- [x] Coverage measured in CI (`locked` job) with a minimum (`fail_under = 68`, from 69.2%);
+- [x] Coverage measured in CI (`locked` job) with a minimum (`fail_under`, now 69 at 70.2%);
       raise it as tests are added (item 5)
 - [x] mypy in CI for the linux, win32 and darwin code paths (`check_untyped_defs`); fixed the
       118 errors it reported, including two real bugs
@@ -44,12 +44,20 @@ order. Tick items off as they land and link the pull request.
 
 ## 4. Operating as a shared service
 
-- [ ] Reference deployment: docker-compose with Caddy or nginx (TLS, rate and body-size
-      limits); Helm chart or Kubernetes manifests
-- [ ] Metrics (Prometheus `/metrics` or OpenTelemetry): tool calls, latency, errors,
-      sandbox timeouts; a readiness endpoint next to `/healthz`
-- [ ] Reload API tokens without a restart
-- [ ] More than one workspace per server process
+- [x] Reference deployments in `deploy/`: Docker Compose with nginx (TLS, rate, connection and
+      body-size limits, streaming timeouts) and Kubernetes manifests (restricted Pod Security,
+      probes, NetworkPolicy without egress, Ingress limits); tested end to end
+- [x] Prometheus metrics at `/metrics` (behind `NOVUS_METRICS_TOKEN`); `/readyz` and `/livez`
+- [x] Reload the API tokens file without a restart (fail closed when it becomes invalid)
+- [ ] Helm chart, if users ask for one (the kustomize manifests cover the same ground)
+- [ ] More than one workspace per server process. Deferred: one server per repository is
+      what the deployments and docs prescribe, and it isolates repositories from each other
+      by process. What it would take, if per-process overhead becomes the problem:
+      - per-request workspace selection (a route or session parameter per workspace), with
+        `app.WORKSPACE_ROOT` turned into a context variable (all code already reads it there);
+      - a lock, index and caches per workspace instead of per process;
+      - tokens and roles scoped to workspaces, and the workspace in every audit record;
+      - a policy per workspace, and probes and metrics labelled by workspace.
 
 ## 5. Testing depth
 

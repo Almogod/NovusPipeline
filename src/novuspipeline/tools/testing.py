@@ -6,7 +6,7 @@ import shlex
 import shutil
 import sys
 
-from .. import app, sandbox
+from .. import app, metrics, sandbox
 from ..app import _tool, _truncate
 
 ALLOWED_TEST_COMMANDS = (
@@ -87,6 +87,16 @@ def _python_interpreter() -> str:
     return sys.executable
 
 
+def _record_sandbox_run(res: sandbox.SandboxResult) -> None:
+    if res.timed_out:
+        outcome = "timeout"
+    elif res.exit_code is None:
+        outcome = "refused" if res.output.startswith("Error") else "error"
+    else:
+        outcome = "passed" if res.exit_code == 0 else "failed"
+    metrics.sandbox_run(outcome, res.seconds if res.seconds else None)
+
+
 def _execute_test_command(command: str, workspace: str | None = None,
                           disposable: bool = False) -> tuple[int | None, str]:
     """
@@ -125,6 +135,7 @@ def _execute_test_command(command: str, workspace: str | None = None,
 
     try:
         res = sandbox.run(args, workspace, app.TEST_TIMEOUT_SECONDS, copy=not disposable)
+        _record_sandbox_run(res)
     except OSError as e:
         return None, f"Error executing test command '{command}': {e}"
     if res.exit_code is None and not res.timed_out and res.output.startswith("Error"):

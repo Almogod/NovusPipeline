@@ -89,7 +89,7 @@ source = ["novuspipeline"]
 [tool.coverage.report]
 # Measured on the locked core install (no torch), where CI enforces it. Raise it as coverage
 # grows; never lower it to make a change pass.
-fail_under = 68
+fail_under = 69
 precision = 1
 
 [tool.ruff]

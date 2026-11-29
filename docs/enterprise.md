@@ -45,8 +45,13 @@ novuspipeline token create --name ci-bot --role developer --expires 2027-06-30 -
 ```
 
 The token is printed once. The file stores only its SHA-256 hash; comparison is
-constant-time; expired tokens are rejected. Revoke a token by deleting its entry and
-restarting the server.
+constant-time; expired tokens are rejected. Revoke a token by deleting its entry: a running
+server applies changes to the file within a few seconds, without a restart (in Kubernetes,
+mount the Secret as a directory, not with `subPath`, or updates never reach the pod). If the
+file becomes unreadable or invalid, every token in it is refused until it is fixed, and
+`/readyz` reports `auth_tokens_file: failed`; keeping the old tokens instead would leave a
+token valid that you just revoked. The file must be readable by the server's user (uid
+10001 in the container image); it is created with mode 600, so `chown 10001` it.
 
 ```toml
 [[token]]
@@ -80,7 +85,8 @@ API tokens and OIDC can be enabled together (for example OIDC for people, tokens
 ### TLS
 
 The server speaks plain HTTP. Off loopback, terminate TLS in front of it (a reverse proxy,
-ingress controller or service mesh), or bearer tokens cross the network in the clear.
+ingress controller or service mesh), or bearer tokens cross the network in the clear. The
+[reference deployment](#reference-deployment) does this with nginx, or with an Ingress.
 
 ## Organization policy
 
@@ -187,9 +193,15 @@ docker run -d --name novus-billing -p 127.0.0.1:8000:8000 \
 - Runs as an unprivileged user (uid 10001); the workspace must be writable by it for
   commits to the pipeline branch.
 - Logs are JSON on stderr (`NOVUS_LOG_FORMAT=json`, `NOVUS_LOG_LEVEL=INFO`).
-- `GET /healthz` is the liveness and readiness probe. It is unauthenticated and returns only
-  status, version and whether auth and a policy are active: `200` when ready, `503` when the
-  policy is invalid or the workspace is missing.
+- Probes (unauthenticated; they name checks but reveal no paths or settings):
+  - `GET /livez`: liveness, `200` while the process serves. Use it for liveness probes.
+  - `GET /readyz`: readiness, `200` when every required check passes, else `503`, with
+    `{"status", "checks": {...}}`. Checks: `policy`, `workspace`, `audit_log` (when
+    configured), `auth_tokens_file` (when configured), `guideline_store`; `workspace_git` is
+    a warning only (the pipeline needs git; reading and analysis do not).
+  - `GET /healthz`: the original combined probe (policy valid and workspace present), kept
+    for existing setups.
+- `GET /metrics`: Prometheus metrics when `NOVUS_METRICS_TOKEN` is set; see [Monitoring](#monitoring).
 - Model downloads are off (`NOVUS_LLM_OFFLINE=1`). Build with `--build-arg EXTRAS=gnn` for
   the structural GNN (CPU torch).
 - Git commits are authored as `NovusPipeline <novuspipeline@localhost>`; set
@@ -201,10 +213,81 @@ docker run -d --name novus-billing -p 127.0.0.1:8000:8000 \
   every test run would be refused). Restrict the container's own network instead, for
   example with a Kubernetes NetworkPolicy that denies egress.
 
-Kubernetes: run one Deployment per repository with the repository on a PersistentVolume,
-the policy and tokens file from a ConfigMap and a Secret mounted at
-`/etc/xdg/novuspipeline`, `httpGet: {path: /healthz, port: 8000}` probes, and TLS at the
-ingress.
+Kubernetes: one Deployment per repository; see [Reference deployment](#reference-deployment).
+
+## Reference deployment
+
+Two starting points in [`deploy/`](../deploy), for one server serving one repository. Both
+were tested end to end: TLS, probes, authentication, a tool call through the proxy, the size
+and rate limits, and revoking a token by editing the tokens file while the server runs.
+
+| | Docker Compose (`deploy/compose`) | Kubernetes (`deploy/kubernetes`, kustomize) |
+|---|---|---|
+| TLS | nginx, your certificate in `certs/` | Ingress (ingress-nginx annotations) with a TLS Secret |
+| Rate limit | 10 requests/s per client address, bursts of 40; 20 connections | `limit-rps: 10`, burst ×4, `limit-connections: 20` |
+| Request size | 16 MB (`413` above) | `proxy-body-size: 16m` |
+| Streaming | buffering off, 3700 s read timeout (the pipeline may run an hour) | the same, as annotations |
+| Server hardening | read-only root filesystem, no capabilities, `no-new-privileges`, memory and process limits | restricted Pod Security, non-root, read-only root, no capabilities, RuntimeDefault seccomp, no service account token |
+| Network | the server is on an internal network with no internet access | NetworkPolicy: inbound from the ingress and monitoring namespaces only, no egress |
+| Probes | the image's `HEALTHCHECK` | `startupProbe`/`livenessProbe` on `/livez`, `readinessProbe` on `/readyz` |
+| `/metrics` | not routed by the proxy; scrape the container on the internal network | scrape the Service; also behind the metrics token |
+
+Docker Compose:
+
+```sh
+cd deploy/compose
+cp .env.example .env                         # NOVUS_WORKSPACE, NOVUS_METRICS_TOKEN
+novuspipeline token create --name alice --role developer --append config/tokens.toml
+sudo chown 10001 config/tokens.toml          # readable by the server's user
+cp /path/to/fullchain.pem /path/to/privkey.pem certs/
+docker compose up -d
+```
+
+Kubernetes: populate the workspace volume with a clone of the repository, create the
+`novus-auth` Secret (the tokens file and the metrics token, as shown in
+`kustomization.yaml`), adjust the host, TLS Secret and image digest, then
+`kubectl apply -k deploy/kubernetes`.
+
+Run exactly one server per repository (`replicas: 1`, `strategy: Recreate`). The server
+serializes changes to its repository in-process; two servers on the same repository would
+interleave git operations. For several repositories, deploy one copy of the stack per
+repository, each with its own host or path at the proxy.
+
+## Monitoring
+
+Set `NOVUS_METRICS_TOKEN` (at least 24 random characters) to serve Prometheus metrics at
+`GET /metrics`. Scrapers authenticate with that token as a bearer token; it grants nothing
+else (it is not an MCP token). Without it, `/metrics` returns 404.
+
+| Metric | Type | Labels |
+|---|---|---|
+| `novus_tool_calls_total` | counter | `tool`, `kind`, `outcome` (`ok`, `error`, `denied` by policy, `forbidden` by role) |
+| `novus_tool_duration_seconds` | histogram | `tool`, `kind` |
+| `novus_sandbox_runs_total` | counter | `outcome` (`passed`, `failed`, `timeout`, `refused`, `error`) |
+| `novus_sandbox_duration_seconds` | histogram | |
+| `novus_auth_token_file_reloads_total` | counter | `result` (`ok`, `error`) |
+| `novus_ready` | gauge | 1 when `/readyz` reports ready |
+| `novus_auth_enabled` | gauge | 1 when HTTP callers are authenticated |
+| `novus_build_info`, `novus_process_start_time_seconds` | gauge | `version` |
+
+Metrics are per process and carry no arguments, paths or callers (those are in the audit
+log). A Prometheus scrape job:
+
+```yaml
+- job_name: novuspipeline
+  scheme: http                       # inside the cluster or the compose network
+  authorization:
+    type: Bearer
+    credentials_file: /etc/prometheus/secrets/novus-metrics-token
+  static_configs:
+    - targets: ["novuspipeline.novuspipeline.svc:8000"]
+```
+
+Worth alerting on: `novus_ready == 0`; a rising
+`rate(novus_auth_token_file_reloads_total{result="error"}[5m])` (the tokens file is broken
+and every token in it is refused); `increase(novus_sandbox_runs_total{outcome="timeout"}[1h])`;
+and `rate(novus_tool_calls_total{outcome="forbidden"}[5m])` (callers probing tools their
+role does not allow).
 
 ## Network egress and air-gapped installs
 
@@ -247,7 +330,10 @@ advisories surface between changes. OpenSSF Scorecard results are published at
 
 ## Limitations
 
-- One workspace per server process; no multi-tenancy inside a process.
-- No built-in rate limiting or TLS: put a reverse proxy in front of a shared server.
-- Token changes take effect on restart.
+- One workspace per server process; no multi-tenancy inside a process. Run one server per
+  repository (the reference deployment shows how); see the note in docs/ROADMAP.md.
+- No built-in rate limiting or TLS: put a reverse proxy in front of a shared server (the
+  reference deployment does).
+- Tokens file changes apply within a few seconds; changes to `NOVUS_AUTH_TOKEN`, the OIDC
+  settings or the policy file need a restart.
 - Without Docker, the test sandbox is not a VM (see [SECURITY.md](../SECURITY.md)).

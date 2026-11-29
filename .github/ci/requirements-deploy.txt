@@ -1,0 +1,2 @@
+# Validating the reference deployments in deploy/ (ci.yml, "deploy-config"). Pinned; Dependabot proposes updates.
+kubernetes-validate==1.37.0
