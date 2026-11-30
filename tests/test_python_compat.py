@@ -18,7 +18,10 @@ from test_server import WorkspaceTestCase  # also applies the test environment s
 # Absent on some platforms or builds whatever the version (Windows-only, Unix-only, split into
 # separate distro packages, or shimmed by setuptools), so their presence is not checked.
 PLATFORM_DEPENDENT = {"msilib", "nis", "spwd", "ossaudiodev", "crypt", "tkinter.tix", "lib2to3", "distutils",
-                      "pty.master_open", "pty.slave_open", "asyncio.PidfdChildWatcher"}
+                      "pty.master_open", "pty.slave_open",
+                      # asyncio's child watchers live in its Unix event loop: absent on Windows.
+                      *(f"asyncio.{n}" for n in ("AbstractChildWatcher", "SafeChildWatcher", "FastChildWatcher",
+                                                 "ThreadedChildWatcher", "MultiLoopChildWatcher", "PidfdChildWatcher"))}
 
 
 def _exists(dotted: str) -> bool | None:
