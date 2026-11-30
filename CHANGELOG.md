@@ -7,8 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- **Documentation site** at https://almogod.github.io/NovusPipeline/docs/ (MkDocs, published with the landing
-  page by `pages.yml`), with a reference generated from the code for every MCP tool and prompt, command-line
+- **Documentation** in `docs/` (an MkDocs site, built and checked in CI), with a reference generated from the code for every MCP tool and prompt, command-line
   option, environment variable, policy key, rule-pack field, endpoint and metric. CI fails when the reference
   and the code disagree, so interface changes show up in review.
 - **Versioning, deprecation and support policy** (`docs/versioning.md`): what the public interface is, how it

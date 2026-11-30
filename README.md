@@ -301,9 +301,9 @@ NovusPipeline can be rolled out to many developers or run as a shared service. T
 
 ## 👩‍💻 Development
 
-The full documentation, with a reference for every tool, command and setting, is at
-[almogod.github.io/NovusPipeline/docs](https://almogod.github.io/NovusPipeline/docs/); releases follow the
-[versioning and support policy](docs/versioning.md).
+The documentation is in [docs/](docs/), including a reference for every
+[tool](docs/reference/tools.md), [command](docs/reference/cli.md) and [setting](docs/reference/settings.md);
+releases follow the [versioning and support policy](docs/versioning.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and design rules, [docs/architecture.md](docs/architecture.md) for how the pieces fit together, and [docs/design-history.md](docs/design-history.md) for design decisions and evaluation results. Report vulnerabilities as described in [SECURITY.md](SECURITY.md); changes are listed in [CHANGELOG.md](CHANGELOG.md). Participation follows the [Code of Conduct](CODE_OF_CONDUCT.md).
 

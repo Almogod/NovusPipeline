@@ -95,6 +95,7 @@ order. Tick items off as they land and link the pull request.
       before removal, support window (latest minor; security fixes for the previous one for 3 months)
 - [x] Documentation site (MkDocs Material, `pages.yml`) with a reference generated from the code for
       every tool, prompt, option, setting, metric and endpoint; CI fails when it is stale
-- [ ] Enable GitHub Pages with "GitHub Actions" as the source, and "Reported content" moderation
+- [ ] Enable "Reported content" moderation (code of conduct reports). The site is not published;
+      `pages.yml` publishes it when run by hand, after enabling Pages
 - [ ] Move the site to Zensical, Material's successor, before Material's end of maintenance
       (May 2027); the configuration carries over

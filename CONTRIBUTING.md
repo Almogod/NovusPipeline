@@ -51,8 +51,8 @@ New code should be typed: mypy checks function bodies even without annotations
 
 ## Documentation
 
-The documentation site (https://almogod.github.io/NovusPipeline/docs/) is built from `docs/` with
-MkDocs; `pages.yml` publishes it, with the landing page in `website/`, on every push to `main`.
+The documentation in `docs/` builds into an MkDocs site; CI builds and checks it on every change.
+It is not published (`pages.yml` can publish it with the landing page in `website/`, when run by hand).
 The pages under `docs/reference/` are generated from the code and list the public interface
 ([docs/versioning.md](docs/versioning.md)): every tool, prompt, command, option, environment
 variable, policy key and metric. After changing any of them:

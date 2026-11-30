@@ -4,5 +4,5 @@ contact_links:
     url: https://github.com/Almogod/NovusPipeline/security/advisories/new
     about: Privately, never in a public issue (see SECURITY.md).
   - name: Documentation
-    url: https://almogod.github.io/NovusPipeline/docs/
+    url: https://github.com/Almogod/NovusPipeline/tree/main/docs
     about: Guides and the reference for every tool and setting.
