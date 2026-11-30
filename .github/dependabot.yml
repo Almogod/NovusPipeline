@@ -1,9 +1,15 @@
 version: 2
 updates:
+  # One pull request for all actions: steps of the same action (github/codeql-action's init,
+  # analyze and upload-sarif must share a version) and actions that work together
+  # (upload-artifact, download-artifact) must not be updated separately.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
   # pyproject.toml and uv.lock (the locked set the container image ships).
   - package-ecosystem: uv
     directory: /
