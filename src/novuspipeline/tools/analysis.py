@@ -2,7 +2,7 @@
 
 import os
 
-from .. import app, codebase_context, gnn_model, history_learner, local_llm, policy, ruff_backend
+from .. import app, codebase_context, gnn_model, history_learner, local_llm, policy, python_compat, ruff_backend
 from ..app import _rel, _resolve_workspace_path, _ruff_settings, _standards, _tool
 from ..modernizer import LegacySmellDetector, missing_names
 from .files import read_legacy_file
@@ -152,9 +152,10 @@ def analyze_legacy_codebase(file_path: str) -> str:
         learned = history_learner.get_learner(app.WORKSPACE_ROOT).scan(code, file_path) if file_path.endswith(".py") else []
         active = _standards()
         standard_findings = active.scan(code, _rel(file_path))
+        compat = python_compat.scan(code, file_path)
         report = [f"## Modernization Audit Report for `{file_path}`\n"]
 
-        if findings or ruff_findings or learned or standard_findings:
+        if findings or ruff_findings or learned or standard_findings or compat:
             guideline_cache: dict = {}
 
             def guideline(f: dict) -> str:
@@ -165,15 +166,16 @@ def analyze_legacy_codebase(file_path: str) -> str:
 
             by_smell: dict = {}
             by_severity = lambda f: codebase_context.SEVERITY_ORDER[f["severity"]]  # noqa: E731
-            for f in sorted(standard_findings, key=by_severity) + findings + sorted(ruff_findings, key=by_severity) \
-                    + learned:
+            for f in sorted(standard_findings, key=by_severity) + sorted(compat, key=by_severity) + findings \
+                    + sorted(ruff_findings, key=by_severity) + learned:
                 by_smell.setdefault(f["smell_id"], []).append(f)
-            safe = sum(1 for f in ruff_findings + learned + standard_findings if f["fix"] == "safe")
-            total = len(findings) + len(ruff_findings) + len(learned) + len(standard_findings)
+            safe = sum(1 for f in ruff_findings + learned + standard_findings + compat if f["fix"] == "safe")
+            total = len(findings) + len(ruff_findings) + len(learned) + len(standard_findings) + len(compat)
             blocking = sum(1 for f in standard_findings if f["enforce"] == "block")
             report.append(f"Found **{total}** finding(s) of **{len(by_smell)}** kind(s) "
                           f"({len(standard_findings)} from your modernization standards"
                           + (f", {blocking} of them blocking" if blocking else "") + ", "
+                          f"{len(compat)} standard-library APIs removed or deprecated in newer Pythons, "
                           f"{len(findings)} built-in legacy rules, {len(ruff_findings)} Ruff, "
                           f"{len(learned)} learned from this repository's history"
                           + (f"; {safe} with a safe auto-fix" if safe else "") + "):\n")
@@ -191,6 +193,9 @@ def analyze_legacy_codebase(file_path: str) -> str:
                     enforce = ("**blocking**: the pipeline will not commit this file while it remains"
                                if first["enforce"] == "block" else "warning")
                     report.append(f"**Standard** `{first['pack']}` ({enforce}):\n{first['guideline']}\n\n---\n")
+                    continue
+                if first.get("source") == "compat":  # the Python release notes are the guideline
+                    report.append(f"**Python upgrade**: {first['guideline']}\n\n---\n")
                     continue
                 if first.get("source") == "learned":  # the team's own commits are the guideline
                     report.append(f"**Evidence from history**: {first['evidence']}\n\n---\n")

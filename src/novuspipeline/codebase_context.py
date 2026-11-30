@@ -33,7 +33,7 @@ from collections import Counter
 from collections.abc import Iterable
 from typing import Any
 
-from . import gnn_model, history_learner, ruff_backend, standards
+from . import gnn_model, history_learner, python_compat, ruff_backend, standards
 from .code_facts import dotted, extract_defs, extract_exports, extract_imports, extract_refs, function_shape
 from .modernizer import LegacySmellDetector
 
@@ -225,7 +225,8 @@ class CodebaseIndex:
                 parts.append(f"{rel}:{os.path.getmtime(os.path.join(self.root, rel))}")
             except OSError:
                 parts.append(f"{rel}:-")
-        return "|".join(parts) + f"|ruff:{ruff_backend.available()[0]}|standards:{standards.signature(self.root)}"
+        return "|".join(parts) + f"|ruff:{ruff_backend.available()[0]}|standards:{standards.signature(self.root)}" \
+            + f"|compat:{python_compat.TABLE_VERSION}"
 
     def _read_config(self) -> None:
         cfg = _read_toml(os.path.join(self.root, CONFIG_PATH))
@@ -253,6 +254,9 @@ class CodebaseIndex:
         except (SyntaxError, ValueError, RecursionError, MemoryError) as e:
             record["parse_error"] = f"{type(e).__name__}: {e}"
             return record
+        record["rule_findings"] += [{"smell_id": f["smell_id"], "line": f["line_number"], "severity": f["severity"],
+                                     "name": f["name"], "source": "compat", "fix": f["fix"]}
+                                    for f in python_compat.scan(code, rel, tree)]
         record["imports"], record["dynamic_unresolved"], record["path_loads"] = \
             extract_imports(tree, record["module"], record["is_package"])
         record["defs"] = extract_defs(tree)

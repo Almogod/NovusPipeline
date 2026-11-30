@@ -95,6 +95,16 @@ order. Tick items off as they land and link the pull request.
       before removal, support window (latest minor; security fixes for the previous one for 3 months)
 - [x] Documentation site (MkDocs Material, `pages.yml`) with a reference generated from the code for
       every tool, prompt, option, setting, metric and endpoint; CI fails when it is stale
-- [ ] Enable GitHub Pages with "GitHub Actions" as the source, and "Reported content" moderation
+- [ ] Enable "Reported content" moderation (code of conduct reports). The site is not published;
+      `pages.yml` publishes it when run by hand, after enabling Pages
 - [ ] Move the site to Zensical, Material's successor, before Material's end of maintenance
       (May 2027); the configuration carries over
+
+## 8. Modernization coverage
+
+- [x] Python upgrade readiness (`python_compat.py`): standard-library APIs removed or deprecated up to 3.14,
+      found through import aliases, exact rewrites where they exist, verified against each CPython version in CI
+- [ ] A target Python setting (`requires-python`, or the version being upgraded to), so findings for APIs
+      removed after the target are warnings, not errors
+- [ ] Third-party APIs removed in major releases (pandas 2, NumPy 2, SQLAlchemy 2, Django), as built-in rule packs
+- [ ] JavaScript/TypeScript: a real parser (tree-sitter), so more than `var` can be rewritten safely

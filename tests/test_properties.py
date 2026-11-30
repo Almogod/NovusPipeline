@@ -19,7 +19,7 @@ from unittest import mock
 from hypothesis import HealthCheck, example, given, settings
 from hypothesis import strategies as st
 
-from novuspipeline import auth, code_graph, codebase_context, policy, sandbox, standards
+from novuspipeline import auth, code_graph, codebase_context, policy, python_compat, sandbox, standards
 from novuspipeline.modernizer import CodeModernizer, LegacySmellDetector, mask_strings_and_comments
 from novuspipeline.tools import testing
 from test_server import WorkspaceTestCase  # also applies the test environment settings
@@ -284,6 +284,72 @@ def rule_pack(draw) -> str:
     if draw(st.booleans()):
         lines += ["[ruff]", f"select = {toml_literal(draw(st.lists(st.sampled_from(['S', 'E', 'UP', 'zz']), max_size=3)))}"]
     return "\n".join(lines) + "\n"
+
+
+# Legacy standard-library code: imports (aliased or not, one or several per statement), uses
+# of the listed APIs through them, guards, and lookalikes that must not change.
+_COMPAT_MODULES = ["collections", "base64", "imp", "os", "pipes", "cgi", "logging", "threading", "datetime",
+                   "xml.etree.cElementTree", "telnetlib", "ast"]
+_COMPAT_ATTRS = ["collections.Mapping", "collections.OrderedDict", "base64.encodestring", "base64.b64encode",
+                 "imp.reload", "imp.load_source", "os.errno.EEXIST", "os.path", "pipes.quote", "cgi.escape",
+                 "logging.warn", "threading.currentThread", "datetime.datetime.utcnow", "ast.Num"]
+
+
+@st.composite
+def legacy_stdlib_code(draw):
+    lines = []
+    for _ in range(draw(st.integers(1, 8))):
+        kind = draw(st.sampled_from(["import", "import_as", "from", "use", "call", "rebind", "guard"]))
+        mod = draw(st.sampled_from(_COMPAT_MODULES))
+        attr = draw(st.sampled_from(_COMPAT_ATTRS))
+        head = attr.partition(".")[0]
+        if kind == "import":
+            lines.append(f"import {', '.join(draw(st.lists(st.sampled_from(_COMPAT_MODULES), min_size=1, max_size=3)))}")
+        elif kind == "import_as":
+            lines.append(f"import {mod} as {draw(st.sampled_from(['m', 'c', 'html', 'importlib']))}")
+        elif kind == "from":
+            names = draw(st.lists(st.sampled_from([a.rsplit('.', 1)[1] for a in _COMPAT_ATTRS if a.startswith(mod + '.')]
+                                                 or ['x']), min_size=1, max_size=3, unique=True))
+            lines.append(f"from {mod} import {', '.join(names)}")
+        elif kind == "use":
+            lines.append(f"x = {attr}")
+        elif kind == "call":
+            lines.append(f"y = {attr}({draw(st.sampled_from(['', 'a', 'a, True', '*a', 'a, quote=1']))})")
+        elif kind == "rebind":
+            lines.append(f"{draw(st.sampled_from(['collections', 'html', 'imp', 'm']))} = None")
+        else:
+            lines.append(f"try:\n    import {mod}\nexcept ImportError:\n    {head} = None")
+    code = "\n".join(lines) + "\n"
+    if draw(st.booleans()):  # the same code inside a function
+        code = "def f(a):\n" + "".join(f"    {line}\n" for line in code.splitlines())
+    return code
+
+
+class TestPythonUpgradeRewrites(unittest.TestCase):
+
+    @given(legacy_stdlib_code())
+    @example("import collections as c\nfrom collections import Mapping\nx = c.Mapping\n")
+    def test_rewrites_parse_are_stable_and_leave_no_exact_fix_behind(self, code):
+        new, notes = python_compat.apply_fixes(code)
+        ast.parse(new)
+        self.assertEqual(python_compat.apply_fixes(new)[0], new, "a second pass changes more")
+        if new == code:
+            self.assertEqual(notes, [])
+        # Every remaining finding with an exact replacement has a reason it could not be applied:
+        # its call shape (cgi.escape with more arguments) or a statement shared with other names.
+        for f in python_compat.scan(new, "m.py"):
+            if f["fix"] == "safe":
+                self.assertIn(f["smell_id"], {"PY-REMOVED-cgi.escape", "PY-DEPRECATED-xml.etree.cElementTree",
+                                              "PY-REMOVED-collections.Mapping", "PY-REMOVED-base64.encodestring",
+                                              "PY-REMOVED-imp.reload", "PY-REMOVED-os.errno",
+                                              "PY-REMOVED-pipes.quote", "PY-DEPRECATED-logging.warn",
+                                              "PY-DEPRECATED-threading.currentThread"}, (code, new))
+
+    @given(python_like)
+    def test_scanning_any_source_reports_real_lines(self, code):
+        last = code.count("\n") + code.count("\r") + 1
+        for f in python_compat.scan(code, "m.py"):
+            self.assertTrue(1 <= f["line_number"] <= last)
 
 
 class TestConfigurationFiles(unittest.TestCase):

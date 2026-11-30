@@ -1,5 +1,5 @@
-# Documentation site (docs/). Published with the landing page by .github/workflows/pages.yml:
-# the site at https://almogod.github.io/NovusPipeline/docs/. Build locally:
+# Documentation site (docs/). Not published; .github/workflows/pages.yml can publish it to
+# site_url when run by hand. Build locally:
 #   pip install -r .github/ci/requirements-docs.txt && mkdocs serve
 site_name: NovusPipeline
 site_description: Codebase-aware, test-gated legacy code modernization MCP server
