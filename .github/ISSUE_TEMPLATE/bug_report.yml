@@ -1,0 +1,66 @@
+name: Bug report
+description: Something does not work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Security problems go to a [private report](https://github.com/Almogod/NovusPipeline/security/advisories/new), not here.**
+        Please remove secrets, tokens and proprietary code from anything you paste.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The tool or command (and its arguments), and the smallest code that shows the problem.
+      placeholder: |
+        1. novuspipeline audit legacy.py
+        2. ...
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: The tool's result or the command's output. Server logs go to stderr (NOVUS_LOG_LEVEL=DEBUG).
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: NovusPipeline version
+      description: "`novuspipeline --version`"
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: How do you run it?
+      options:
+        - MCP client over stdio (Claude Desktop, IDE, ...)
+        - Shared server over HTTP
+        - Container image
+        - Command line (novuspipeline fix / audit / ...)
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Operating system and Python version
+      placeholder: Ubuntu 24.04, Python 3.13
+    validations:
+      required: true
+  - type: dropdown
+    id: extras
+    attributes:
+      label: Optional parts installed
+      multiple: true
+      options:
+        - "[gnn]"
+        - "[llm]"
+        - Docker sandbox (NOVUS_SANDBOX=docker)
+        - Organization policy file

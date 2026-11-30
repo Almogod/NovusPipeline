@@ -89,6 +89,12 @@ order. Tick items off as they land and link the pull request.
 
 ## 7. Project governance
 
-- [ ] `CODEOWNERS`, issue and pull request templates, `CODE_OF_CONDUCT.md`
-- [ ] Versioning and deprecation policy (tool names, settings, policy file) and support window
-- [ ] Hosted documentation site with a reference for every tool and setting
+- [x] `CODEOWNERS`, issue forms and pull request template, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1;
+      reports through GitHub's "Report content" or a private advisory)
+- [x] Versioning and deprecation policy (`docs/versioning.md`): the public interface, deprecation
+      before removal, support window (latest minor; security fixes for the previous one for 3 months)
+- [x] Documentation site (MkDocs Material, `pages.yml`) with a reference generated from the code for
+      every tool, prompt, option, setting, metric and endpoint; CI fails when it is stale
+- [ ] Enable GitHub Pages with "GitHub Actions" as the source, and "Reported content" moderation
+- [ ] Move the site to Zensical, Material's successor, before Material's end of maintenance
+      (May 2027); the configuration carries over

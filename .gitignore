@@ -36,3 +36,7 @@ Thumbs.db
 
 # Hypothesis (property-based tests)
 .hypothesis/
+
+# Documentation site build output
+site/
+_site/

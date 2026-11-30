@@ -12,7 +12,7 @@ lands on a separate branch for review.
 | Rule engine, Ruff, rule packs | Deterministic code, no model | Your files | Nothing |
 | Guideline store (RAG) | TF-IDF vectors in a local SQLite file, no model | Guideline text | Nothing |
 | History learner | Statistics over your git history (which calls the team replaced), no model | Your commits | Nothing |
-| **SmellGNN** (`[gnn]` extra) | A 289k-parameter graph neural network, bundled, MIT; see its [model card](../src/novuspipeline/models/MODEL_CARD.md) | The syntax-tree structure of your files | Nothing |
+| **SmellGNN** (`[gnn]` extra) | A 289k-parameter graph neural network, bundled, MIT; see its [model card](https://github.com/Almogod/NovusPipeline/blob/main/src/novuspipeline/models/MODEL_CARD.md) | The syntax-tree structure of your files | Nothing |
 | **Local LLM** (`[llm]` extra) | A language model run on your machine, downloaded from Hugging Face | See below | Only the model download (see below) |
 
 ## The local LLM
