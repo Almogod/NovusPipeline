@@ -609,6 +609,18 @@ class CodeModernizer:
 
         updated = cls._narrow_bare_excepts(updated, changes)
 
+        # Standard-library APIs newer Pythons removed or deprecated (python_compat.py):
+        # exact equivalents are rewritten, the rest is listed for review.
+        if _parse(updated) is not None:
+            from . import python_compat
+            updated, compat_notes = python_compat.apply_fixes(updated)
+            changes.extend(compat_notes)
+            left = [f for f in python_compat.scan(updated) if f["removed_in"]]
+            if left:
+                names = sorted({f["smell_id"].removeprefix("PY-REMOVED-") for f in left})
+                changes.append(f"Manual review: {len(left)} use(s) of standard-library APIs removed in newer Pythons "
+                               f"have no exact automatic replacement: {', '.join(f'`{n}`' for n in names)}.")
+
         if re.search(r"\bc?[Pp]ickle\.loads?\(", mask_strings_and_comments(updated)):
             changes.append("Manual review: pickle deserialization has no behavior-preserving automatic "
                            "replacement; migrate to json/pydantic by hand.")

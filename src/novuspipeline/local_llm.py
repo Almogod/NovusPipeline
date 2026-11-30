@@ -272,6 +272,13 @@ def validate_proposal(original: str, proposed: str | None, required_names: list[
     new_severe = sorted(s for s in ruff_after if ruff_after[s] > ruff_before.get(s, 0))
     if new_severe:
         issues.append(f"Introduces high-severity Ruff findings: {', '.join(new_severe)}")
+    # Models trained on older code like APIs that newer Pythons removed (imp, distutils, cgi, ...).
+    from . import python_compat
+    removed = lambda c: Counter(f["smell_id"] for f in python_compat.scan(c, "x.py") if f["removed_in"])  # noqa: E731
+    compat_before, compat_after = removed(original), removed(proposed)
+    new_removed = sorted(s for s in compat_after if compat_after[s] > compat_before.get(s, 0))
+    if new_removed:
+        issues.append(f"Uses standard-library APIs removed in newer Pythons: {', '.join(new_removed)}")
     if standards_scan is not None:
         std_before = Counter(f["smell_id"] for f in standards_scan(original))
         std_after = Counter(f["smell_id"] for f in standards_scan(proposed))

@@ -19,11 +19,12 @@ An MCP server that audits, rewrites, tests and commits, on a branch, and only if
 
 ## ✨ Overview
 
-NovusPipeline finds legacy code smells (built-in rules, [Ruff](https://docs.astral.sh/ruff/), a graph neural network over the AST, codebase-wide analysis, and smells it learns from your own git history), knows the codebase around each file (who imports it, which of its symbols they use, which tests cover it), applies behavior-preserving rewrites, verifies them with your own tests in a sandbox, and commits only the files it changed, on a branch.
+NovusPipeline finds legacy code smells (built-in rules, [Ruff](https://docs.astral.sh/ruff/), standard-library APIs that newer Pythons removed, a graph neural network over the AST, codebase-wide analysis, and smells it learns from your own git history), knows the codebase around each file (who imports it, which of its symbols they use, which tests cover it), applies behavior-preserving rewrites, verifies them with your own tests in a sandbox, and commits only the files it changed, on a branch.
 
 | | |
 |---|---|
 | 🔍 **Context-aware** | Import graph, dependents, used symbols and related tests for every file |
+| ⬆️ **Upgrade-ready** | Finds the standard-library APIs newer Pythons removed (`imp`, `distutils`, `cgi`, `collections.Mapping`, … up to 3.14) and rewrites the ones with an exact replacement |
 | 🧪 **Test-gated** | A change that fails your tests, or removes a symbol others import, is rejected |
 | 🌿 **Non-invasive** | Works in a disposable git worktree and commits only the changed file to a branch |
 | 📐 **Your rules** | Industry, team or personal standards as TOML rule packs, with `block` enforcement |

@@ -99,3 +99,12 @@ order. Tick items off as they land and link the pull request.
       `pages.yml` publishes it when run by hand, after enabling Pages
 - [ ] Move the site to Zensical, Material's successor, before Material's end of maintenance
       (May 2027); the configuration carries over
+
+## 8. Modernization coverage
+
+- [x] Python upgrade readiness (`python_compat.py`): standard-library APIs removed or deprecated up to 3.14,
+      found through import aliases, exact rewrites where they exist, verified against each CPython version in CI
+- [ ] A target Python setting (`requires-python`, or the version being upgraded to), so findings for APIs
+      removed after the target are warnings, not errors
+- [ ] Third-party APIs removed in major releases (pandas 2, NumPy 2, SQLAlchemy 2, Django), as built-in rule packs
+- [ ] JavaScript/TypeScript: a real parser (tree-sitter), so more than `var` can be rewritten safely
